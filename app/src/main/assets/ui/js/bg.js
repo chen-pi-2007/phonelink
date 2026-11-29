@@ -54,36 +54,59 @@
   // ---------- 电影镜头（按节拍事件驱动，无随机抖动） ----------
   // 每个节拍是一个事件：快速推近(28ms) → 保持(30ms) → 平滑回落(185ms)，smoothstep 曲线；
   // 冷却 460ms（特别强的拍可突破）；四拍循环强弱起伏；幅度按最近响度自适应；底层叠三个慢正弦漂移。
-  var events = [], lastHit = -1e9, beatIdx = 0, avgStrength = 0.5, punch = 0;
-  var CYCLE = [1.0, 0.62, 0.8, 0.58];
-  function smooth(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
-  function hit(e, now) {
-    if (now - lastHit < 460 && e < 0.68) return;
-    lastHit = now;
-    avgStrength = avgStrength * 0.9 + e * 0.1;
-    var k = Math.min(1.3, e / Math.max(0.25, avgStrength)) * CYCLE[beatIdx % 4];
-    events.push({ t: now, k: k, accent: e > 0.8, dir: (beatIdx * 137.5) % 360 < 180 ? 1 : -1 });
-    if (events.length > 8) events.shift();
-    beatIdx++;
-  }
-  function eventLevel(ev, now) {
-    var dt = now - ev.t;
-    if (dt < 28) return smooth(dt / 28) * ev.k;
-    if (dt < 58) return ev.k;
-    return (1 - smooth((dt - 58) / 185)) * ev.k;
-  }
+  // 改为音频可视化常用的“包络跟随 + 自动增益”：
+  //  - 低音能量按本首歌最近的峰值自动归一（安静的歌和吵的歌都能动起来，不会一直顶满）
+  //  - 上升快（约 50ms）、回落慢（约 300ms），像音箱振膜一样连续“呼吸”，不再是一下一下的镜头冲击
+  //  - 鼓点（onset）只额外叠一小下，不抖动、不旋转
+  //  - 可设置延迟：蓝牙耳机比画面慢约 0.2 秒时，让画面等一等声音
+  var punch = 0, env = 0, kick = 0, peakBass = 0.08, peakMid = 0.06, midEnv = 0, lastF = 0;
+  var beatQ = [], tgtBass = 0, tgtMid = 0;
+  var beatDelay = 0;
+  try { beatDelay = +localStorage.getItem('pl-beatdelay') || 0; } catch (e) {}
+  PL.beatDelay = function (d) {
+    if (d === 0) beatDelay = 0; else beatDelay = Math.max(0, Math.min(600, beatDelay + d));
+    try { localStorage.setItem('pl-beatdelay', String(beatDelay)); } catch (e) {}
+    return beatDelay;
+  };
+  PL.getBeatDelay = function () { return beatDelay; };
+  function avg(a, i, j) { var s = 0; for (var k = i; k <= j; k++) s += a[k] || 0; return s / (j - i + 1); }
   PL.on('beat', function (b) {
-    if (b.onset) { PL.bg.pulse(b.e); hit(Math.min(1, b.e), performance.now()); }
-    else energy = Math.max(energy, b.e * 0.5);
+    var bass = b.b ? Math.max(a0(b.b), avg(b.b, 0, 2)) : (b.e || 0) * 0.5, mid = b.b ? avg(b.b, 3, 6) : bass * 0.5;
+    beatQ.push({ at: performance.now() + beatDelay, bass: bass, mid: mid, onset: !!b.onset });
+    if (beatQ.length > 40) beatQ.shift();
   });
+  function a0(a) { return Math.max(a[0] || 0, a[1] || 0); }
   // 没有真实节拍时（主手机未开律动），歌词换行也触发一次轻冲击
   var _pulse = PL.bg.pulse;
-  PL.bg.pulse = function (e) { _pulse(e); if (!window.__hasBeat) hit(e * 0.7, performance.now()); };
+  PL.bg.pulse = function (e) { _pulse(e); if (!window.__hasBeat) kick = Math.max(kick, e * 0.6); };
+
+  function stepBeat(now) {
+    var dt = Math.min(200, lastF ? now - lastF : 33); lastF = now;
+    while (beatQ.length && beatQ[0].at <= now) {
+      var q = beatQ.shift(); tgtBass = q.bass; tgtMid = q.mid;
+      if (q.onset) kick = 1;
+    }
+    var playing = document.body.classList.contains('playing');
+    if (!playing) { tgtBass *= 0.8; tgtMid *= 0.8; }
+    // 自动增益：峰值慢慢回落（约 6 秒衰减一半），新峰值立刻跟上
+    var decay = Math.pow(0.5, dt / 6000);
+    peakBass = Math.max(tgtBass, peakBass * decay, 0.04);
+    peakMid = Math.max(tgtMid, peakMid * decay, 0.03);
+    // 归一后去掉底噪段，再加一点曲线让强拍更突出
+    var x = Math.max(0, Math.min(1, (tgtBass / peakBass - 0.4) / 0.6)); x = x * x;
+    var y = Math.max(0, Math.min(1, (tgtMid / peakMid - 0.3) / 0.7));
+    var aA = 1 - Math.pow(1 - 0.55, dt / 33), aR = 1 - Math.pow(1 - 0.11, dt / 33);
+    env += (x - env) * (x > env ? aA : aR);
+    midEnv += (y - midEnv) * (y > midEnv ? aA : aR * 0.7);
+    kick *= Math.pow(0.5, dt / 70); // 鼓点余量约 70ms 减半
+    punch = Math.min(1, env * 0.85 + kick * 0.2);
+    energy = Math.max(energy, midEnv * 0.7, punch * 0.6);
+  }
 
   function lerp(a, b, t) { return a + (b - a) * t; }
   function setWrap() {
     var w = document.getElementById('cover-wrap');
-    if (w) w.style.transform = 'scale(' + (1 + glow * 0.06).toFixed(4) + ')';
+    if (w) w.style.transform = 'scale(' + (1 + punch * 0.045).toFixed(4) + ')'; // 封面跟着低音“呼吸”
   }
   function rgba(c, a, k) { k = k || 1; return 'rgba(' + Math.round(c[0] * k) + ',' + Math.round(c[1] * k) + ',' + Math.round(c[2] * k) + ',' + a + ')'; }
   function darkBase(a) {
@@ -214,6 +237,7 @@
       var e = 1 - Math.pow(1 - mixT, 3);
       cur = from.map(function (c, i) { return c.map(function (v, k) { return Math.round(lerp(v, to[i][k], e)); }); });
     }
+    stepBeat(now);
     energy *= 0.86; glow = lerp(glow, energy, 0.5);
     var t = now / 1000;
     var theme = PL.theme || 'flow';
@@ -225,22 +249,15 @@
       return;
     }
     monoCleared = false;
-    // 电影镜头：取最强的事件驱动推近；重音带极小的确定性滚转；叠加慢速漂移
-    var lvl = 0, roll = 0;
-    events = events.filter(function (ev) { return now - ev.t < 300; });
-    events.forEach(function (ev) {
-      var l = eventLevel(ev, now);
-      if (l > lvl) { lvl = l; roll = ev.accent ? ev.dir * 0.35 * l : 0; }
-    });
-    punch += (lvl - punch) * (lvl > punch ? 0.7 : 0.35); // 上升快、回落慢
     PL.bg.state.punch = punch; PL.bg.state.glow = glow;
-    if (PL.gl && PL.gl.isGl(theme)) { if (punch > 0.01) setWrap(); return; } // 3D 主题由 gl.js 渲染，这里只算节拍
+    if (PL.gl && PL.gl.isGl(theme)) { setWrap(); return; } // 3D 主题由 gl.js 渲染，这里只算节拍
+    // 背景：慢速漂移 + 随低音包络轻微放大（不旋转、不抖动）
     var sx = Math.sin(t * 0.08) * 6, sy = Math.sin(t * 0.06 + 1) * 5, sz = Math.sin(t * 0.04 + 2) * 0.006;
-    cv.style.transform = 'translate(' + sx.toFixed(1) + 'px,' + sy.toFixed(1) + 'px) rotate(' + roll.toFixed(3) + 'deg) scale(' + (1.03 + sz + punch * 0.03).toFixed(4) + ')';
+    cv.style.transform = 'translate(' + sx.toFixed(1) + 'px,' + sy.toFixed(1) + 'px) scale(' + (1.03 + sz + punch * 0.025).toFixed(4) + ')';
     if (theme === 'halo') { drawHalo(t); setWrap(); return; }
     if (theme === 'planet') { drawPlanet(t); setWrap(); return; }
     if (theme === 'tunnel') { drawTunnel(t); setWrap(); return; }
-    if (theme === 'galaxy') { drawGalaxy(t); if (wrap0) wrap0.style.transform = 'scale(' + (1 + glow * 0.06).toFixed(4) + ')'; return; }
+    if (theme === 'galaxy') { drawGalaxy(t); setWrap(); return; }
 
     // 1) 流动渐变（小画布）
     sg.fillStyle = 'rgb(' + cur[1].join(',') + ')'; sg.fillRect(0, 0, 48, 80);

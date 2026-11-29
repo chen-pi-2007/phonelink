@@ -120,7 +120,7 @@ button::-moz-focus-inner { border: 0; }
 .ly { transform-origin: left center; }
 .ly.cur { color: #fff; transform: scale(1); filter: none; text-shadow: 0 0 18px rgba(255,255,255,.35); }
 /* 逐字点亮：用渐变遮罩，--p 为当前行进度 0..1 */
-.ly.cur.karaoke { color: transparent; -webkit-background-clip: text; background-clip: text;
+.ly.cur.karaoke .lt { -webkit-box-decoration-break: slice; box-decoration-break: slice; color: transparent; -webkit-background-clip: text; background-clip: text;
   background-image: linear-gradient(90deg, #fff calc(var(--p, 0) * 100%), rgba(255,255,255,.42) calc(var(--p, 0) * 100% + 6%)); }
 .ly.empty { color: var(--dim); filter: none; transform: none; }
 
@@ -237,7 +237,7 @@ body.theme-mono #bg { display: none; }
 body.theme-mono { background: #000; }
 body.theme-mono .ly { font-size: 30px; color: #6b6b6b; filter: none; transform: none; text-shadow: none; }
 body.theme-mono .ly.cur { color: #fff; font-weight: 800; }
-body.theme-mono .ly.cur.karaoke { background-image: linear-gradient(90deg, #fff calc(var(--p, 0) * 100%), #8a8a8a calc(var(--p, 0) * 100% + 4%)); }
+body.theme-mono .ly.cur.karaoke .lt { background-image: linear-gradient(90deg, #fff calc(var(--p, 0) * 100%), #8a8a8a calc(var(--p, 0) * 100% + 4%)); }
 body.theme-mono .title { font-size: 28px; }
 body.theme-mono .controls button { background: #1c1c1c; }
 body.theme-mono .controls .play { background: #fff; }

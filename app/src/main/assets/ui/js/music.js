@@ -67,15 +67,29 @@
     $('pp').setAttribute('d', playing ? PAUSE : PLAY);
     document.body.classList.toggle('playing', playing);
     renderSources(s);
-    if (changed) { showOffset(); autoOffset = 0; lastLive = ''; }
+    if (changed) { showOffset(); autoOffset = 0; lastLive = ''; liveHist = []; }
     if (s.line) autoSync(s.line);
-    if (!lines.length && s.line) {
-      var inner = $('lyrics-inner'), d = inner.firstChild;
-      if (d && d.textContent !== s.line) {
-        d.className = 'ly cur live';
-        d.textContent = s.line;
-      }
-    }
+    if (!lines.length && s.line) liveLine(s.line);
+  }
+
+  // 没搜到整首歌词时：把播放器实时发来的每一句攒起来滚动显示（之前只能看到孤零零一行）
+  var liveHist = [];
+  function liveLine(line) {
+    if (liveHist[liveHist.length - 1] === line) return;
+    liveHist.push(line);
+    if (liveHist.length > 6) liveHist.shift();
+    var inner = $('lyrics-inner'); inner.innerHTML = '';
+    inner.style.transform = 'translateY(0)';
+    liveHist.forEach(function (t, i) {
+      var d = document.createElement('div');
+      d.className = 'ly ' + (i === liveHist.length - 1 ? 'cur live' : 'past');
+      var sp = document.createElement('span'); sp.className = 'lt'; sp.textContent = t;
+      d.appendChild(sp); inner.appendChild(d);
+    });
+    // 当前句放到歌词框中间偏上
+    var box = $('lyrics'), last = inner.lastChild;
+    var y = box.clientHeight * 0.42 - (last.offsetTop + last.offsetHeight / 2);
+    inner.style.transform = 'translateY(' + Math.min(0, y) + 'px)';
   }
 
   function setArt(b64) {
@@ -134,7 +148,9 @@
     }
     lines.forEach(function (l) {
       var d = document.createElement('div'); d.className = 'ly' + (l.words ? ' karaoke-able' : '');
-      d.textContent = l.text || '♪'; inner.appendChild(d); lyricEls.push(d);
+      // 文字放进行内 span：一句歌词折成两行时，扫亮按文字顺序走（先第一行再第二行），不会两行同时亮
+      var sp = document.createElement('span'); sp.className = 'lt'; sp.textContent = l.text || '♪';
+      d.appendChild(sp); inner.appendChild(d); lyricEls.push(d);
     });
   }
 
@@ -149,13 +165,24 @@
    *  在整首歌词里找到同一句，算出偏差对齐。之后整首都跟着播放器的节奏走。 */
   var lastLive = '';
   function norm(t) { return String(t || '').replace(/[\s，。,.!?！？、'"“”‘’()（）-]/g, '').toLowerCase(); }
+  /** 两边歌词文字常有细小差异（标点、个别字、多一个语气词）：完全相同，或较长一句包含较短一句，或八成字相同都算同一句 */
+  function sameLine(a, b) {
+    if (!a || !b) return false;
+    if (a === b) return true;
+    var s = a.length < b.length ? a : b, l = a.length < b.length ? b : a;
+    if (s.length >= 4 && l.indexOf(s) >= 0 && s.length / l.length >= 0.6) return true;
+    if (Math.abs(a.length - b.length) > 3 || s.length < 5) return false;
+    var hit = 0;
+    for (var i = 0; i < s.length; i++) if (l.indexOf(s[i]) >= 0) hit++;
+    return hit / l.length >= 0.8;
+  }
   function autoSync(line) {
     if (!line || line === lastLive || !lines.length) return;
     lastLive = line;
     var target = norm(line); if (!target) return;
     var pos = nowPos() - (offsets[songKey()] || 0), best = -1, bestDist = Infinity;
     for (var i = 0; i < lines.length; i++) {
-      if (norm(lines[i].text) !== target) continue;
+      if (!sameLine(norm(lines[i].text), target)) continue;
       var d = Math.abs(lines[i].t - (pos - autoOffset));
       if (d < bestDist) { bestDist = d; best = i; } // 同一句歌词出现多次时取最接近的
     }
@@ -367,6 +394,11 @@
     document.getElementById('off-minus').addEventListener('click', function () { PL.lyricOffset(-500); });
     document.getElementById('off-plus').addEventListener('click', function () { PL.lyricOffset(500); });
     document.getElementById('off-val').addEventListener('click', function () { PL.lyricOffset(0); });
+    function bd(d) { document.getElementById('bd-val').textContent = PL.beatDelay(d) + 'ms'; }
+    document.getElementById('bd-val').textContent = PL.getBeatDelay() + 'ms';
+    document.getElementById('bd-minus').addEventListener('click', function () { bd(-50); });
+    document.getElementById('bd-plus').addEventListener('click', function () { bd(50); });
+    document.getElementById('bd-val').addEventListener('click', function () { bd(0); });
   });
   document.addEventListener('DOMContentLoaded', function () { bindButtons(); bindGestures(); requestAnimationFrame(loop); });
 })();

@@ -15,6 +15,7 @@ final class BeatSource {
     private final Sink sink;
     private final BeatDetector detector = new BeatDetector();
     private Visualizer viz;
+    private static final double[] EDGES = {30, 60, 120, 250, 500, 1000, 2000, 4000, 8000};
 
     BeatSource(Sink sink) { this.sink = sink; }
 
@@ -44,6 +45,15 @@ final class BeatSource {
                         o.put("t", "beat");
                         o.put("e", Math.round(r.e * 100) / 100.0);
                         o.put("onset", r.onset);
+                        // 8 个对数频段（30Hz~8kHz）的原始能量，副屏做包络跟随和自动增益
+                        org.json.JSONArray bands = new org.json.JSONArray();
+                        for (int bi = 0; bi < EDGES.length - 1; bi++) {
+                            int a = Math.max(1, (int) (EDGES[bi] / binHz)), z = Math.max(a, Math.min(n - 1, (int) (EDGES[bi + 1] / binHz)));
+                            double s = 0;
+                            for (int k = a; k <= z; k++) { double re = f[2 * k], im = f[2 * k + 1]; s += Math.sqrt(re * re + im * im); }
+                            bands.put(Math.round(s / ((z - a + 1) * 128.0) * 1000) / 1000.0);
+                        }
+                        o.put("b", bands);
                         sink.send(o);
                     } catch (Exception ignored) {}
                 }

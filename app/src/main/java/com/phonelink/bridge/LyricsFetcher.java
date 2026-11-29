@@ -39,7 +39,8 @@ final class LyricsFetcher {
         if (hit != null) { cb.onLyrics(key, hit); return; }
         pool.execute(() -> {
             JSONObject msg = load(key, title, artist, durationMs);
-            cache.put(key, msg);
+            if (!msg.optBoolean("err")) cache.put(key, msg); // 网络失败不缓存，下次换歌回来还能再搜
+            msg.remove("err");
             cb.onLyrics(key, msg);
         });
     }
@@ -50,7 +51,9 @@ final class LyricsFetcher {
             msg.put("t", "lyrics");
             msg.put("key", key);
             msg.put("lines", new JSONArray());
-            long id = search(LyricsMatch.searchTitle(title), artist, durationMs);
+            String t = LyricsMatch.searchTitle(title);
+            long id = search(t, artist, t + " " + (artist == null ? "" : artist), durationMs);
+            if (id <= 0) id = search(t, artist, t, durationMs); // 歌手名写法不同（合唱、英文名）时只用歌名再搜一次
             if (id <= 0) return msg;
             JSONObject l = new JSONObject(get("https://music.163.com/api/song/lyric?id=" + id + "&lv=1&tv=-1&yv=1"));
             String yrc = l.optJSONObject("yrc") != null ? l.optJSONObject("yrc").optString("lyric") : "";
@@ -63,13 +66,14 @@ final class LyricsFetcher {
             }
         } catch (Exception e) {
             Log.w(TAG, "lyrics failed: " + e);
+            try { msg.put("err", true); } catch (Exception ignored) {}
         }
         return msg;
     }
 
-    private long search(String title, String artist, long durationMs) throws Exception {
-        String q = URLEncoder.encode(title + " " + (artist == null ? "" : artist), "UTF-8");
-        JSONObject r = new JSONObject(get("https://music.163.com/api/search/get/web?type=1&limit=6&s=" + q));
+    private long search(String title, String artist, String query, long durationMs) throws Exception {
+        String q = URLEncoder.encode(query.trim(), "UTF-8");
+        JSONObject r = new JSONObject(get("https://music.163.com/api/search/get/web?type=1&limit=10&s=" + q));
         JSONArray songs = r.optJSONObject("result") == null ? null : r.optJSONObject("result").optJSONArray("songs");
         if (songs == null) return -1;
         long best = -1;

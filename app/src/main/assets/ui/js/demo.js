@@ -76,14 +76,15 @@
       if (pos > songs[idx].dur) change(1);
     }, 100);
     setInterval(function () { PL.onMessage(state()); }, 5000);
-    // 假节拍：120BPM，带强弱
-    var beatN = 0;
+    // 假频谱：120BPM 底鼓（每拍开头低音冲高后衰减），带强弱，和主手机一样约 20 次/秒
+    var t0 = Date.now();
     setInterval(function () {
       if (!playing) return;
-      beatN++;
-      PL.onMessage({ t: 'beat', e: beatN % 4 === 1 ? 0.95 : 0.55, onset: true });
-    }, 500);
-    setInterval(function () { if (playing) PL.onMessage({ t: 'beat', e: 0.2 + Math.random() * 0.2, onset: false }); }, 66);
+      var ms = Date.now() - t0, ph = ms % 500, n = Math.floor(ms / 500);
+      var kick = Math.exp(-ph / 90) * (n % 4 === 0 ? 1 : 0.7), mid = 0.15 + Math.random() * 0.08;
+      var b = [0.05 + kick * 0.5, 0.05 + kick * 0.6, 0.04 + kick * 0.3, mid, mid, mid * 0.8, mid * 0.6, mid * 0.4];
+      PL.onMessage({ t: 'beat', e: kick, onset: ph < 50, b: b.map(function (v) { return Math.round(v * 1000) / 1000; }) });
+    }, 50);
     // 导航：15 秒后开始，40 秒结束
     var dist = 620;
     setTimeout(function () {
