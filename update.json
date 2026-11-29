@@ -1,13 +1,13 @@
 {
-  "versionCode": 26,
-  "versionName": "0.10.5",
-  "notes": "导航同步修复：先开导航再连副屏也能显示；兼容地图的自定义通知样式",
-  "sha256": "536f78db21a0efc0b1702577bc605b827d11d7522efb4e473c53838ec2fcbd84",
-  "size": 254472,
+  "versionCode": 27,
+  "versionName": "0.10.6",
+  "notes": "律动重做（跟着低音连续呼吸，可调延迟）；长歌词折行不再两行同时亮；搜不到整首歌词时也能滚动显示；歌词搜索更稳",
+  "sha256": "b564b94cfef3db8a465a179a1bb2e6e4bcdc7af89ab45bdef608b03178b2bd4a",
+  "size": 256328,
   "apk": [
-    "https://gitee.com/Chenpi167/phonelink/raw/c9c5957da14e0626b283e91e58250d354224c5ad/dist/PhoneLink-v0.10.5.apk",
-    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/c9c5957da14e0626b283e91e58250d354224c5ad/dist/PhoneLink-v0.10.5.apk",
-    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.5/PhoneLink-v0.10.5.apk",
-    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.5/PhoneLink-v0.10.5.apk"
+    "https://gitee.com/Chenpi167/phonelink/raw/3016f73cf9beab816f3cfddb6adb0d05e5755612/dist/PhoneLink-v0.10.6.apk",
+    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/3016f73cf9beab816f3cfddb6adb0d05e5755612/dist/PhoneLink-v0.10.6.apk",
+    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.6/PhoneLink-v0.10.6.apk",
+    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.6/PhoneLink-v0.10.6.apk"
   ]
 }
