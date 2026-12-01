@@ -1,13 +1,13 @@
 {
-  "versionCode": 34,
-  "versionName": "0.10.13",
-  "notes": "修复歌手栏显示“歌名-歌手”",
-  "sha256": "19c553d7ff1fe8006cd4c3d6b2561b2af13c4d7556a70fdacaeaa4fda2421e3b",
-  "size": 266260,
+  "versionCode": 35,
+  "versionName": "0.10.14",
+  "notes": "修复音量调节忽大忽小/没反应",
+  "sha256": "2dcde5aacfb1e9b7120b06632594a2462fffe5c1e0149cb84ebf7cd4edf57263",
+  "size": 266316,
   "apk": [
-    "https://gitee.com/Chenpi167/phonelink/raw/6ff770016291bbd132a049aae1ddb6f281608e2a/dist/PhoneLink-v0.10.13.apk",
-    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/6ff770016291bbd132a049aae1ddb6f281608e2a/dist/PhoneLink-v0.10.13.apk",
-    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.13/PhoneLink-v0.10.13.apk",
-    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.13/PhoneLink-v0.10.13.apk"
+    "https://gitee.com/Chenpi167/phonelink/raw/9fb7ff646a33c4ddc8b8aab5c3f0ddf7ca939e4e/dist/PhoneLink-v0.10.14.apk",
+    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/9fb7ff646a33c4ddc8b8aab5c3f0ddf7ca939e4e/dist/PhoneLink-v0.10.14.apk",
+    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.14/PhoneLink-v0.10.14.apk",
+    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.14/PhoneLink-v0.10.14.apk"
   ]
 }
