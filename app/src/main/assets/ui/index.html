@@ -28,6 +28,9 @@
     <!-- 第 1 页：音乐 -->
     <section class="page page-music">
       <div id="sources" class="sources"></div>
+      <!-- 一首歌 = 一页（封面 + 歌名 + 歌词），左右拖动整页跟手；旁边的 ghost 页是预载的上一首 / 下一首 -->
+      <div id="track-vp" class="track-vp">
+      <div id="track" class="track">
       <!-- 正在播放：小封面 + 歌名（Apple Music 歌词页式布局，把空间留给歌词） -->
       <div class="now">
         <div id="cover-wrap" class="cover-wrap">
@@ -39,6 +42,9 @@
         </div>
       </div>
       <div id="lyrics" class="lyrics"><div id="lyrics-inner"></div></div>
+      </div>
+      <div id="track-ghost" class="track track-ghost" aria-hidden="true"></div>
+      </div>
       <div class="progress"><div id="bar"><i id="bar-fill"></i></div>
         <div class="times"><span id="t-pos">0:00</span><span id="t-dur">0:00</span></div></div>
       <div class="controls">

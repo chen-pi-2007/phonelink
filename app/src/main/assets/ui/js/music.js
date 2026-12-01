@@ -6,7 +6,7 @@
   var st = null;                 // 最近一次 state
   var basePos = 0, baseAt = 0, dur = 0, speed = 1, playing = false;
   var lines = [], lyricKey = null, curLine = -2, lyricEls = [];
-  var trackKey = null, pendingSwipe = 0;
+  var trackKey = null;
 
   var PLAY = 'M8 5v14l11-7z', PAUSE = 'M6 5h4v14H6zM14 5h4v14h-4z';
 
@@ -46,6 +46,7 @@
     }
     var key = s.pkg + '|' + s.title + '|' + s.artist;
     var changed = key !== trackKey;
+    if (changed && trackKey && !swiping) { remember(snapshot()); forward = []; } // 自然换歌：旧歌记进“上一首”，前进记录作废
     trackKey = key; st = s;
 
     if (changed) {
@@ -55,7 +56,7 @@
       setTimeout(function () {
         $('title').textContent = s.title || s.app || '';
         $('artist').textContent = [s.artist, s.album].filter(Boolean).join(' · ');
-        meta.classList.remove('swap');
+        meta.classList.remove('swap', 'loading');
       }, 180);
       // 没有新歌词前先用标题占位（听书、搜不到歌词时也一直显示这个）
       if (lyricKey !== s.title + '|' + (s.artist || '') && lyricKey !== s.title) setLines([], s);
@@ -97,7 +98,8 @@
   }
 
   function setArt(b64) {
-    var img = $('cover-img'), nimg = new Image();
+    var img = $('cover-img'), nimg = new Image(), src = 'data:image/jpeg;base64,' + b64;
+    if (img.src === src && img.classList.contains('show')) { nimg.src = src; PL.bg.setCover(nimg); return; }
     nimg.onload = function () {
       img.classList.remove('show');
       setTimeout(function () {
@@ -365,7 +367,7 @@
       b.addEventListener('click', function () {
         var c = b.dataset.cmd, v = b.dataset.v ? parseInt(b.dataset.v, 10) : 0;
         if (c === 'toggle') { playing = !playing; basePos = nowPos(); baseAt = performance.now(); $('pp').setAttribute('d', playing ? PAUSE : PLAY); }
-        if (c === 'next' || c === 'prev') return swipeTrack(c);
+        if (c === 'next' || c === 'prev') return commit(c);
         PL.send({ t: 'cmd', c: c, v: v });
       });
     });
@@ -381,33 +383,93 @@
 
   // ---------------- 切歌转场 ----------------
   /** 封面飞出（300ms），从另一侧带着占位飞入，等新歌状态到达后换图 */
-  function swipeTrack(dir) {
-    var cover = $('cover'), w = innerWidth;
-    pendingSwipe = dir === 'next' ? -1 : 1;
-    cover.classList.remove('dragging');
-    cover.style.transition = 'transform .3s cubic-bezier(.16,1,.3,1), opacity .3s';
-    cover.style.transform = 'translateX(' + (pendingSwipe * w) + 'px) rotate(' + (pendingSwipe * 8) + 'deg)';
-    cover.style.opacity = '0';
-    PL.send({ t: 'cmd', c: dir });
-    setTimeout(function () {
-      // 瞬移到另一侧，显示占位，滑回中间
-      cover.style.transition = 'none';
-      cover.style.transform = 'translateX(' + (-pendingSwipe * w * 0.6) + 'px)';
-      cover.classList.remove('loaded'); $('cover-img').classList.remove('show');
-      void cover.offsetWidth;
-      cover.style.transition = '';
-      cover.style.transform = ''; cover.style.opacity = '';
-      pendingSwipe = 0;
-      // 兜底：1.5 秒内没换歌（如已是最后一首），恢复原封面，避免一直停在占位
-      var keyAtSwipe = trackKey;
-      setTimeout(function () {
-        if (trackKey === keyAtSwipe && $('cover-img').src) {
-          $('cover-img').classList.add('show'); cover.classList.add('loaded');
-        }
-      }, 1500);
-    }, 300);
+  // ---------------- 切歌：一首歌一页，整页跟手左右滑 ----------------
+  // 上一首：刚显示过，封面 / 歌名 / 歌词都留着一份，拖出来就是真的上一首，松手直接到位；
+  // 下一首：播放器公开了播放队列就显示真的下一首；QQ 音乐不公开，就显示骨架页，新歌到了淡入。
+  var history = [], forward = [], swiping = false, ghostDir = null;
+  function landCover() {}
+  function snapshot() {
+    var img = $('cover-img');
+    return { key: trackKey, title: $('title').textContent, artist: $('artist').textContent,
+      art: img.classList.contains('show') ? img.src : '', lines: lines, lyricKey: lyricKey };
   }
-  function landCover() { /* 新歌到达：交叉淡入由 setArt 处理 */ }
+  function remember(snap) {
+    if (!snap.key || (history.length && history[history.length - 1].key === snap.key)) return;
+    history.push(snap);
+    if (history.length > 12) history.shift();
+  }
+  function queueNext() {
+    var q = (st && st.queue) || [];
+    for (var i = 0; i < q.length - 1; i++) if (q[i].active) return { title: q[i + 1].title, artist: q[i + 1].sub || '', art: '', lines: null };
+    return null;
+  }
+  function neighbor(dir) {
+    if (dir === 'prev') return history[history.length - 1] || null;
+    return forward[forward.length - 1] || queueNext();
+  }
+  function esc(t) { return String(t || '').replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function fillGhost(info) {
+    var art = info && info.art ? '<img class="show" src="' + info.art + '">' : '';
+    var ls = info && info.lines ? info.lines.slice(0, 6).map(function (l, i) {
+      return '<div class="ly' + (i === 0 ? ' cur' : '') + '"><span class="lt">' + esc(l.text) + '</span>' + (l.tr ? '<div class="tr">' + esc(l.tr) + '</div>' : '') + '</div>';
+    }).join('') : '';
+    $('track-ghost').innerHTML = '<div class="now"><div class="cover-wrap"><div class="cover' + (art ? ' loaded' : '') + '">' + art +
+      '<div class="cover-ph"></div></div></div><div class="meta' + (info ? '' : ' loading') + '"><div class="title">' + (info ? esc(info.title) : '') +
+      '</div><div class="artist">' + (info ? esc(info.artist) : '') + '</div></div></div><div class="lyrics"><div class="ghost-lines">' + ls + '</div></div>';
+  }
+  /** 当前页移到 x，旁边的页紧贴着它（下一首在右边，上一首在左边） */
+  function setX(x, dir, anim) {
+    var t = $('track'), g = $('track-ghost'), W = $('track-vp').clientWidth;
+    t.classList.toggle('sliding', !!anim); g.classList.toggle('sliding', !!anim);
+    t.style.transform = x ? 'translateX(' + x + 'px)' : '';
+    g.style.transform = 'translateX(' + ((dir === 'next' ? W : -W) + x) + 'px)';
+    g.classList.add('on');
+  }
+  function dragTrack(dx) {
+    if (swiping) return;
+    var dir = dx < 0 ? 'next' : 'prev';
+    if (dir !== ghostDir) { ghostDir = dir; fillGhost(neighbor(dir)); }
+    setX(dx, dir, false);
+  }
+  function cancelDrag() {
+    if (!ghostDir || swiping) return;
+    setX(0, ghostDir, true);
+    setTimeout(function () { if (!swiping) { $('track-ghost').classList.remove('on'); ghostDir = null; } }, 400);
+  }
+  /** 把一首歌的内容直接放到当前页（info 为空 = 骨架页，等主手机发来新歌） */
+  function applyInfo(info) {
+    var meta = document.querySelector('.meta'), img = $('cover-img');
+    meta.classList.remove('swap');
+    meta.classList.toggle('loading', !info);
+    $('title').textContent = info ? info.title : '';
+    $('artist').textContent = info ? info.artist : '';
+    if (info && info.art) { img.src = info.art; img.classList.add('show'); $('cover').classList.add('loaded'); }
+    else { img.classList.remove('show'); $('cover').classList.remove('loaded'); }
+    if (info && info.key) {
+      trackKey = info.key;                // 主手机发来的新状态和它一致，就不会再闪一次
+      setLines(info.lines || [], st); lyricKey = info.lyricKey;
+    } else { trackKey = null; setLines([], null); }
+  }
+  function commit(dir) {
+    if (swiping) return;
+    swiping = true;
+    var info = neighbor(dir), cur = snapshot(), W = $('track-vp').clientWidth;
+    if (ghostDir !== dir) { ghostDir = dir; fillGhost(info); setX(0, dir, false); void $('track').offsetWidth; }
+    PL.send({ t: 'cmd', c: dir });       // 先发命令，主手机在动画期间就开始换歌
+    setX(dir === 'next' ? -W : W, dir, true);
+    setTimeout(function () {
+      if (dir === 'prev') { if (history.length) history.pop(); if (cur.key) forward.push(cur); }
+      else { if (forward.length && info === forward[forward.length - 1]) forward.pop(); remember(cur); }
+      if (trackKey === cur.key) applyInfo(info); // 新歌在动画期间已经到了、画好了，就别再用预载内容覆盖
+      // 无动画地回到原位：此时当前页的内容已经是旁边那页的内容，看不出跳变
+      $('track').classList.remove('sliding'); $('track').style.transform = '';
+      $('track-ghost').classList.remove('on', 'sliding'); ghostDir = null;
+      swiping = false;
+      // 兜底：2.5 秒还没收到新歌（比如已经是最后一首），恢复原来那首
+      var k = trackKey;
+      setTimeout(function () { if (trackKey === k && k === null && st && cur.key) applyInfo(cur); }, 2500);
+    }, 390);
+  }
 
   // ---------------- 全局手势 ----------------
   var page = 0;
@@ -435,8 +497,7 @@
       vx = (e.clientX - lastX) / dt; vy = (e.clientY - lastY) / dt; lastX = e.clientX; lastY = e.clientY; lastT = now;
       if (!axis) axis = PL.gesture.lockAxis(dx, dy);
       if (axis === 'x' && onCover) {
-        cover.classList.add('dragging');
-        cover.style.transform = 'translateX(' + dx + 'px) rotate(' + (dx / innerWidth * 8) + 'deg)';
+        dragTrack(dx);
       } else if (axis === 'y' && onLyrics) {
         if (!PL.lyricsDrag.dragging) { PL.lyricsDrag.dragging = true; PL.lyricsDrag.start(); }
         PL.lyricsDrag.move(dy);
@@ -455,8 +516,8 @@
       if (onLyrics && PL.lyricsDrag.dragging) { PL.lyricsDrag.dragging = false; PL.lyricsDrag.end(); return; }
       if (onLyrics && !axis && Math.abs(dx) < 10 && Math.abs(dy) < 10) { PL.lyricsDrag.tap(e.target); return; }
       if (axis === 'x' && onCover) {
-        if (r === 'next' || r === 'prev') swipeTrack(r);
-        else { cover.classList.remove('dragging'); cover.style.transform = ''; } // 弹簧回弹
+        if (r === 'next' || r === 'prev') commit(r);
+        else cancelDrag(); // 没拖够：弹回
       } else if (axis === 'y') {
         if (r === 'pageDown' && page === 0) PL.setPage(1);
         else if (r === 'pageUp' && page === 1) PL.setPage(0);

@@ -361,3 +361,15 @@ body.theme-mono .vol-track::before { background: #2a2a2a; }
 
 body.lyric-stage .ly-dots { justify-content: center; transform-origin: center; }
 body.lyric-stage .ly-dots i { margin: 0 6px; }
+
+/* 切歌：整页跟手左右滑（不旋转），旁边是预载的上一首 / 下一首 */
+.track-vp { flex: 1 1 auto; min-height: 0; position: relative; overflow: hidden; display: flex; }
+.track { flex: 1; min-width: 0; display: flex; flex-direction: column; will-change: transform; }
+.track-ghost { position: absolute; top: 0; left: 0; right: 0; bottom: 0; pointer-events: none; visibility: hidden; }
+.track-ghost.on { visibility: visible; }
+.track.sliding { transition: transform .38s var(--ease-out); }
+.ghost-lines { padding-top: 22%; }
+/* 下一首还不知道是什么（QQ 音乐不公开播放队列）：骨架占位，新歌到了淡入 */
+.meta.loading .title::before, .meta.loading .artist::before { content: ''; display: block; border-radius: 8px; background: rgba(255,255,255,.1); }
+.meta.loading .title::before { width: 64%; height: 26px; }
+.meta.loading .artist::before { width: 40%; height: 16px; margin-top: 6px; }
