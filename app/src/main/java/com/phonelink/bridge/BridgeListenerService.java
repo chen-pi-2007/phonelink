@@ -608,7 +608,7 @@ public class BridgeListenerService extends NotificationListenerService {
                 else {
                     // 不用系统的“调一格”：vivo 一格是 150 级里的 30 级，只有 5 档，忽大忽小；自己按 15 档算
                     int step = Math.max(1, Math.round(max / 15f));
-                    target = am.getStreamVolume(st) + (o.optInt("d") > 0 ? step : -step);
+                    target = VolumeStep.next(am.getStreamVolume(st), step, o.optInt("d") > 0);
                 }
                 am.setStreamVolume(st, Math.max(0, Math.min(max, target)), 0);
                 JSONObject r = new JSONObject().put("t", "vol");

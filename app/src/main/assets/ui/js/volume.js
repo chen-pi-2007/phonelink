@@ -22,7 +22,9 @@
   function step(d) {
     if (vol < 0) return;
     holdUntil = performance.now() + 1500;
-    show(vol + d * Math.max(1, Math.round(max / 15)), max); // 和主手机一样按 15 档预先显示
+    // 和主手机同样的算法预先显示：落在整档上（9 → 10 → 20，69 → 60），不会先跳一下再弹回
+    var st = Math.max(1, Math.round(max / 15));
+    show(d > 0 ? (Math.floor(vol / st) + 1) * st : (Math.ceil(vol / st) - 1) * st, max);
     PL.send({ t: 'cmd', c: 'vol', d: d });
   }
   /** 拖动时最多每 150ms 发一次绝对值 */
