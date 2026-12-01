@@ -8,7 +8,7 @@
   var lines = [], lyricKey = null, curLine = -2, lyricEls = [];
   var trackKey = null;
 
-  var PLAY = 'M8 5v14l11-7z', PAUSE = 'M6 5h4v14H6zM14 5h4v14h-4z';
+  var PLAY = 'M7.5 4.6v14.8L20 12z', PAUSE = 'M6.5 4.5h3.8v15H6.5zM13.7 4.5h3.8v15h-3.8z';
 
   function fmt(ms) {
     var s = Math.max(0, Math.floor(ms / 1000));
@@ -182,6 +182,7 @@
       inner.appendChild(d);
       // 没有歌词时提示放在歌词框正中间（以前贴在最上面）
       requestAnimationFrame(function () {
+        if (lines.length || !d.parentNode) return; // 这一帧之前歌词已经到了：别把真歌词也往下推
         var box = $('lyrics');
         inner.style.transform = 'translateY(' + Math.max(0, box.clientHeight / 2 - d.offsetTop - d.offsetHeight / 2) + 'px)';
       });
@@ -354,7 +355,7 @@
     if (dur > 0) {
       var w = (pos / dur * 100).toFixed(1) + '%';
       if (w !== lastBar) { $('bar-fill').style.width = w; lastBar = w; }
-      var fp = fmt(pos), fd = fmt(dur);
+      var fp = fmt(pos), fd = '-' + fmt(dur - pos);
       if (fp !== lastPos) { $('t-pos').textContent = fp; lastPos = fp; }
       if (fd !== lastDur) { $('t-dur').textContent = fd; lastDur = fd; }
     }

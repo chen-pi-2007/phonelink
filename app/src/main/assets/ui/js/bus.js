@@ -118,6 +118,8 @@
     }
     setLm(lm);
     document.querySelectorAll('.lmode').forEach(function (el) { el.addEventListener('click', function () { setLm(el.dataset.m); }); });
+    // 底部歌词按钮：列表 / 舞台 来回切
+    document.getElementById('lyr-btn').addEventListener('click', function () { setLm(document.body.classList.contains('lyric-stage') ? 'list' : 'stage'); });
   });
 
   document.addEventListener('DOMContentLoaded', function () {

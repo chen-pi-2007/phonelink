@@ -6,6 +6,7 @@
 
   function start() {
     var cv = document.getElementById('intro');
+    if (/nointro/.test(location.search)) { if (cv) cv.style.display = 'none'; return; } // 电脑上截图测试时跳过开场
     if (!cv) return;
     var g = cv.getContext('2d');
     var dpr = Math.min(2, window.devicePixelRatio || 1);
