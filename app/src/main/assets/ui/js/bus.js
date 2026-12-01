@@ -157,6 +157,9 @@
     document.getElementById('set-update').textContent = '有新版 v' + m.ver + ' · 点击更新';
   });
 
+  // 手动更新进度（副屏自己联网下载，不需要连着主手机）
+  PL.on('updStatus', function (m) { document.getElementById('set-update').textContent = m.text; });
+
   // 设置面板
   function openSettings(on) { document.getElementById('settings').classList.toggle('show', on); }
   document.addEventListener('DOMContentLoaded', function () {
@@ -169,8 +172,8 @@
     document.getElementById('set-pick').addEventListener('click', function () { openSettings(false); if (N && N.pickHost) N.pickHost(); });
     document.getElementById('set-update').addEventListener('click', function () {
       var b = this;
-      if (N && N.checkUpdate) { N.checkUpdate(); b.textContent = selfNew ? '正在下载安装 v' + selfNew + '…' : '正在检查…'; }
-      setTimeout(function () { b.textContent = selfNew ? '有新版 v' + selfNew + ' · 点击更新' : '已是最新版'; }, 5000);
+      if (N && N.checkUpdate) { N.checkUpdate(); b.textContent = '正在检查…'; }
+      else b.textContent = '演示模式不能更新';
     });
   });
 

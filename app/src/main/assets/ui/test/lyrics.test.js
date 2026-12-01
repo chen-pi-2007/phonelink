@@ -28,3 +28,13 @@ test('wordProgress 按行与按字', () => {
   assert.strictEqual(L.wordProgress(line, 100), 0.5);   // 第 1 个字唱完 = 2 个字中的 1 个
   assert.strictEqual(L.wordProgress(line, 250), 0.75);  // 第 2 个字唱到一半
 });
+
+test('attachTrans 按时间挂翻译，跳过 // 占位和相同文字', () => {
+  const lines = [{ t: 0, text: 'Love Story' }, { t: 16500, text: 'We were both young' }, { t: 20230, text: 'I close my eyes' }, { t: 30000, text: '纯中文' }];
+  const tr = '[00:00.00]//\n[00:16.50]我们都还年轻\n[00:20.30]我闭上眼睛\n[00:30.00]纯中文';
+  L.attachTrans(lines, tr);
+  assert.strictEqual(lines[0].tr, undefined);
+  assert.strictEqual(lines[1].tr, '我们都还年轻');
+  assert.strictEqual(lines[2].tr, '我闭上眼睛');
+  assert.strictEqual(lines[3].tr, undefined);
+});

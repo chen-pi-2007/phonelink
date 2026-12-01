@@ -658,13 +658,27 @@ public class DisplayActivity extends Activity {
     /** 设置面板里手动检查：有新版就下载并 root 静默安装 */
     private void onlineUpdateCheckOnce() {
         new Thread(() -> {
+            updStatus("正在检查…");
             Updater.Info info = Updater.fetchLatest();
-            if (info == null || info.versionCode <= Updater.myVersion(this)) return;
+            if (info == null) { updStatus("检查失败：副屏没联网（连 WiFi 后再点）"); return; }
+            if (info.versionCode <= Updater.myVersion(this)) { updStatus("已是最新版 v" + Updater.myVersionName(this)); return; }
             try {
+                updStatus("正在下载 v" + info.versionName + "…");
                 java.io.File f = Updater.download(this, info, m -> {});
+                updStatus("正在安装 v" + info.versionName + "，稍后自动重启…");
                 Updater.installRoot(this, f);
-            } catch (Exception ignored) {}
+            } catch (Exception e) {
+                updStatus("下载或安装失败，点击重试");
+            }
         }, "update-manual").start();
+    }
+
+    /** 把手动更新的进度显示在设置里的更新按钮上（不依赖主手机连接） */
+    private void updStatus(String text) {
+        try {
+            String js = new JSONObject().put("t", "updStatus").put("text", text).toString();
+            ui.post(() -> toWeb(js));
+        } catch (Exception ignored) {}
     }
 
     private void onlineUpdateCheck() {

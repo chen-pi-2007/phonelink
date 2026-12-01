@@ -47,7 +47,19 @@
     return clamp01(done / w.length);
   }
 
-  var api = { parseLrc: parseLrc, indexAt: indexAt, wordProgress: wordProgress };
+  /** 把翻译歌词（同样是 LRC）按时间挂到原歌词每一行的 tr 上；“//” 是 QQ 的空翻译占位，跳过 */
+  function attachTrans(lines, tlrc) {
+    var tr = parseLrc(tlrc).filter(function (l) { return l.text && l.text !== '//'; });
+    if (!tr.length) return lines;
+    var j = 0;
+    lines.forEach(function (l) {
+      while (j + 1 < tr.length && Math.abs(tr[j + 1].t - l.t) <= Math.abs(tr[j].t - l.t)) j++;
+      if (Math.abs(tr[j].t - l.t) <= 600 && tr[j].text !== l.text) l.tr = tr[j].text;
+    });
+    return lines;
+  }
+
+  var api = { parseLrc: parseLrc, indexAt: indexAt, wordProgress: wordProgress, attachTrans: attachTrans };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else (window.PL = window.PL || {}).lyrics = api;
 })();

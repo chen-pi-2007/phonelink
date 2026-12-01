@@ -134,6 +134,7 @@
   PL.on('lyrics', function (m) {
     lyricKey = m.key;
     var ls = (m.lines && m.lines.length) ? m.lines : (m.lrc ? L.parseLrc(m.lrc).filter(function (l) { return l.text; }) : []);
+    if (m.tlrc && ls.length) L.attachTrans(ls, m.tlrc); // 外文歌：每句下面带中文翻译
     setLines(ls, st);
   });
 
@@ -144,13 +145,21 @@
     if (!lines.length) {
       var d = document.createElement('div'); d.className = 'ly empty';
       d.textContent = s ? (s.app && /畅听|喜马拉雅|番茄|书/.test(s.app) ? (s.album || s.title || '') : '暂无歌词') : '';
-      inner.appendChild(d); return;
+      inner.appendChild(d);
+      // 没有歌词时提示放在歌词框正中间（以前贴在最上面）
+      requestAnimationFrame(function () {
+        var box = $('lyrics');
+        inner.style.transform = 'translateY(' + Math.max(0, box.clientHeight / 2 - d.offsetTop - d.offsetHeight / 2) + 'px)';
+      });
+      return;
     }
     lines.forEach(function (l) {
       var d = document.createElement('div'); d.className = 'ly' + (l.words ? ' karaoke-able' : '');
       // 文字放进行内 span：一句歌词折成两行时，扫亮按文字顺序走（先第一行再第二行），不会两行同时亮
       var sp = document.createElement('span'); sp.className = 'lt'; sp.textContent = l.text || '♪';
-      d.appendChild(sp); inner.appendChild(d); lyricEls.push(d);
+      d.appendChild(sp);
+      if (l.tr) { var tr = document.createElement('div'); tr.className = 'tr'; tr.textContent = l.tr; d.appendChild(tr); }
+      inner.appendChild(d); lyricEls.push(d);
     });
   }
 
