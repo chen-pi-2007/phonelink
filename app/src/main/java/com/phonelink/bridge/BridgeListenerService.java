@@ -407,6 +407,7 @@ public class BridgeListenerService extends NotificationListenerService {
                 o.put("speed", s.getPlaybackSpeed());
                 o.put("actions", s.getActions());
             }
+            putVolume(o);
             List<MediaSession.QueueItem> q = c.getQueue();
             if (q != null && !q.isEmpty()) {
                 JSONArray arr = new JSONArray();
@@ -502,8 +503,31 @@ public class BridgeListenerService extends NotificationListenerService {
         }
     }
 
+    /** 主手机媒体音量（当前格数 / 最大格数），随状态一起发给副屏 */
+    private void putVolume(JSONObject o) {
+        try {
+            android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
+            o.put("vol", am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC));
+            o.put("volMax", am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC));
+        } catch (Exception ignored) {}
+    }
+
     private void handleCommand(JSONObject o) {
         if ("update".equals(o.optString("c"))) { autoUpdate(true); return; }
+        if ("vol".equals(o.optString("c"))) { // 副屏调主手机音量：d=+1/-1 调一格，或 v=绝对格数
+            try {
+                android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
+                int st = android.media.AudioManager.STREAM_MUSIC;
+                if (o.has("v")) am.setStreamVolume(st, Math.max(0, Math.min(am.getStreamMaxVolume(st), o.optInt("v"))), 0);
+                else am.adjustStreamVolume(st, o.optInt("d") > 0 ? android.media.AudioManager.ADJUST_RAISE : android.media.AudioManager.ADJUST_LOWER, 0);
+                JSONObject r = new JSONObject().put("t", "vol");
+                putVolume(r);
+                send(r);
+            } catch (Exception e) {
+                Log.w(TAG, "vol", e); // 勿扰模式等情况下系统可能拒绝
+            }
+            return;
+        }
         if ("pin".equals(o.optString("c"))) {
             String p = o.optString("p");
             pinnedPkg = p.isEmpty() ? null : p;

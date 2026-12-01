@@ -48,6 +48,13 @@
         <button data-cmd="next"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
         <button data-cmd="seekBy" data-v="15000" class="small">+15</button>
       </div>
+      <!-- 主手机音量：点 −/+ 调一格，点或拖动音量条直接定位；主手机是旧版时不显示 -->
+      <div class="volume hidden" id="volume">
+        <button id="vol-down" aria-label="音量减"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 12h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        <div class="vol-bar" id="vol-bar"><i id="vol-fill"></i></div>
+        <b id="vol-num">-</b>
+        <button id="vol-up" aria-label="音量加"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M15.5 12h6M18.5 9v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      </div>
     </section>
 
     <!-- 第 2 页：导航 -->
@@ -137,6 +144,7 @@
   <script src="js/bg.js"></script>
   <script src="js/gl.js"></script>
   <script src="js/music.js"></script>
+  <script src="js/volume.js"></script>
   <script src="js/nav.js"></script>
   <script src="js/intro.js"></script>
   <script src="js/demo.js"></script>

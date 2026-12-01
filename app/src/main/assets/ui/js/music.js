@@ -355,7 +355,7 @@
     var sx, sy, st0, axis, lastX, lastY, lastT, vx, vy, active = false, onCover = false, onLyrics = false;
     var pages = $('pages'), cover = $('cover');
     document.addEventListener('pointerdown', function (e) {
-      if (e.target.closest('button, .chip, .nav-pill, .clock, .progress, .sheet, .offline.show')) return;
+      if (e.target.closest('button, .chip, .nav-pill, .clock, .progress, .volume, .sheet, .offline.show')) return;
       active = true; axis = null; sx = lastX = e.clientX; sy = lastY = e.clientY; st0 = lastT = performance.now(); vx = vy = 0;
       onCover = page === 0 && !!e.target.closest('.now, .lyrics');
       onLyrics = page === 0 && !!e.target.closest('.lyrics') && lyricEls.length > 0;

@@ -38,7 +38,7 @@
   function state() {
     var s = songs[idx];
     var m = { t: 'state', pkg: 'demo', app: idx === 2 ? '番茄畅听' : 'QQ音乐', title: s.title, artist: s.artist, album: s.album,
-      duration: s.dur, pos: pos, playing: playing, speed: 1, hasArt: true, nextAlarm: nextAlarm, pinned: '',
+      duration: s.dur, pos: pos, playing: playing, speed: 1, vol: demoVol, volMax: 15, hasArt: true, nextAlarm: nextAlarm, pinned: '',
       sessions: [{ pkg: 'demo', app: 'QQ音乐', state: playing ? 3 : 2 }, { pkg: 'x', app: '番茄畅听', state: 2 }] };
     if (artSentFor !== idx) { m.art = s.art; artSentFor = idx; }
     return m;
@@ -55,7 +55,9 @@
     setTimeout(function () { PL.onMessage(state()); sendLyrics(); }, 450);
   }
 
+  var demoVol = 8;
   PL.on('_demoCmd', function (c) {
+    if (c.c === 'vol') { demoVol = Math.max(0, Math.min(15, c.v !== undefined ? c.v : demoVol + c.d)); setTimeout(function () { PL.onMessage({ t: 'vol', vol: demoVol, volMax: 15 }); }, 120); return; }
     if (c.c === 'toggle') playing = !playing;
     else if (c.c === 'next') return change(1);
     else if (c.c === 'prev') return change(-1);
