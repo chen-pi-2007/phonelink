@@ -29,6 +29,13 @@
     if (!same) lt.car = false;
     else if (s.title !== lt.title && (s.pos || 0) >= lt.pos - 3000 && (s.artist || '').indexOf('-') > 0) lt.car = true;
     lt.pkg = s.pkg; lt.album = s.album || ''; lt.dur = s.duration; lt.title = s.title; lt.pos = s.pos || 0;
+    // 暂停时标题不变、上面的判断还没触发，但 QQ 音乐的歌手字段已经是“歌名-歌手”：直接拆开（左边至少 2 个字，避开 A-Lin 这类歌手名）
+    if (!lt.car && /qqmusic/.test(s.pkg || '') && /^.{2,}-.+$/.test(s.artist || '')) {
+      var k = s.artist.indexOf('-'), song = s.artist.slice(0, k).trim();
+      if (song !== s.title) s.line = s.title;
+      s.title = song; s.artist = s.artist.slice(k + 1).trim();
+      return;
+    }
     if (lt.car) {
       var a = s.artist, i = a.indexOf('-');
       s.line = s.title;
