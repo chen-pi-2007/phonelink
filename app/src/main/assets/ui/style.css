@@ -373,3 +373,24 @@ body.lyric-stage .ly-dots i { margin: 0 6px; }
 .meta.loading .title::before, .meta.loading .artist::before { content: ''; display: block; border-radius: 8px; background: rgba(255,255,255,.1); }
 .meta.loading .title::before { width: 64%; height: 26px; }
 .meta.loading .artist::before { width: 40%; height: 16px; margin-top: 6px; }
+
+/* 歌单按钮（歌名右侧）和歌单面板 */
+.lib-btn { flex: none; width: 46px; height: 46px; margin-left: 8px; border: 0; border-radius: 23px; background: var(--glass); color: #fff; }
+.lib-btn svg, .lib-back svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lib-btn:active { transform: scale(.92); }
+.lib-card { display: flex; flex-direction: column; max-height: 82vh; }
+.lib-head { display: flex; align-items: center; }
+.lib-head .sheet-title { margin-bottom: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lib-back { flex: none; width: 40px; height: 40px; margin: 0 6px 0 -8px; border: 0; background: none; color: #fff; }
+.lib-back.hidden { display: none; }
+.lib-list { flex: 1 1 auto; min-height: 120px; overflow-y: auto; margin: 10px -4px 0; padding: 0 4px; -webkit-overflow-scrolling: touch; }
+.lib-h { font-size: 14px; color: var(--dim); margin: 16px 0 4px; }
+.lib-item { position: relative; padding: 13px 28px 13px 2px; border-bottom: 1px solid rgba(255,255,255,.06); }
+.lib-item:active { background: rgba(255,255,255,.06); }
+.lib-t { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lib-s { font-size: 14px; color: var(--dim); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lib-item.on .lib-t { font-weight: 700; color: #fff; }
+.lib-item.on::before { content: ''; position: absolute; left: -10px; top: 50%; width: 4px; height: 22px; margin-top: -11px; border-radius: 2px; background: #fff; }
+.lib-item.folder::after { content: ''; position: absolute; right: 8px; top: 50%; width: 9px; height: 9px; margin-top: -5px;
+  border-top: 2px solid rgba(255,255,255,.5); border-right: 2px solid rgba(255,255,255,.5); transform: rotate(45deg); }
+.lib-note { padding: 18px 2px; color: var(--dim); font-size: 16px; line-height: 1.5; }

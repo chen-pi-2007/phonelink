@@ -40,6 +40,7 @@
           <div id="title" class="title">未连接</div>
           <div id="artist" class="artist"></div>
         </div>
+        <button id="lib-btn" class="lib-btn" aria-label="歌单"><svg viewBox="0 0 24 24"><path d="M4 6.5h11M4 11.5h11M4 16.5h7"/><path d="M19 5v10.2"/><circle cx="17" cy="16.5" r="2.3"/></svg></button>
       </div>
       <div id="lyrics" class="lyrics"><div id="lyrics-inner"></div></div>
       </div>
@@ -128,6 +129,15 @@
   </div>
 
   <!-- 连接界面：雷达波纹 + 手机图标 -->
+  <!-- 歌单 -->
+  <div id="lib" class="sheet">
+    <div class="sheet-card lib-card">
+      <div class="lib-head"><button id="lib-back" class="lib-back hidden" aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div id="lib-title" class="sheet-title">歌单</div></div>
+      <div id="lib-list" class="lib-list"></div>
+      <button id="lib-close" class="sheet-btn ghost">关闭</button>
+    </div>
+  </div>
+
   <div id="offline" class="offline show">
     <div class="radar">
       <i></i><i></i><i></i>
@@ -150,6 +160,7 @@
   <script src="js/gl.js"></script>
   <script src="js/music.js"></script>
   <script src="js/volume.js"></script>
+  <script src="js/library.js"></script>
   <script src="js/nav.js"></script>
   <script src="js/intro.js"></script>
   <script src="js/demo.js"></script>

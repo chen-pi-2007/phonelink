@@ -604,8 +604,75 @@ public class BridgeListenerService extends NotificationListenerService {
         }, 6000);
     }
 
+    // ---------- 歌单：通过播放器的媒体浏览服务（车机 / 手表用的接口）浏览“我的歌单”等，点了直接播 ----------
+    private android.media.browse.MediaBrowser browser;
+    private String browserPkg;
+
+    private void browse(String pkg, String id) {
+        if (pkg == null || pkg.isEmpty()) { browseErr(id, "主手机没有在用播放器"); return; }
+        if (browser != null && browser.isConnected() && pkg.equals(browserPkg)) { listChildren(id); return; }
+        closeBrowser();
+        Intent q = new Intent(android.service.media.MediaBrowserService.SERVICE_INTERFACE).setPackage(pkg);
+        java.util.List<android.content.pm.ResolveInfo> svcs = getPackageManager().queryIntentServices(q, 0);
+        if (svcs == null || svcs.isEmpty()) { browseErr(id, appLabel(pkg) + " 不提供歌单接口"); return; }
+        browserPkg = pkg;
+        final android.media.browse.MediaBrowser b = new android.media.browse.MediaBrowser(this,
+                new ComponentName(pkg, svcs.get(0).serviceInfo.name), new android.media.browse.MediaBrowser.ConnectionCallback() {
+            @Override public void onConnected() { listChildren(id); }
+            @Override public void onConnectionFailed() { browser = null; browseErr(id, appLabel(pkg) + " 只允许它认证过的车机读取歌单"); }
+            @Override public void onConnectionSuspended() { browser = null; }
+        }, null);
+        browser = b;
+        try { b.connect(); } catch (Exception e) { browser = null; browseErr(id, "连接 " + appLabel(pkg) + " 失败"); }
+    }
+
+    private void listChildren(String id) {
+        final android.media.browse.MediaBrowser b = browser;
+        if (b == null) return;
+        String parent = id == null || id.isEmpty() ? b.getRoot() : id;
+        b.subscribe(parent, new android.media.browse.MediaBrowser.SubscriptionCallback() {
+            @Override public void onChildrenLoaded(String parentId, List<android.media.browse.MediaBrowser.MediaItem> children) {
+                try { b.unsubscribe(parentId); } catch (Exception ignored) {}
+                try {
+                    JSONArray arr = new JSONArray();
+                    for (int i = 0; i < Math.min(children.size(), 300); i++) {
+                        android.media.browse.MediaBrowser.MediaItem it = children.get(i);
+                        CharSequence t = it.getDescription().getTitle(), sub = it.getDescription().getSubtitle();
+                        arr.put(new JSONObject().put("id", it.getMediaId()).put("title", t == null ? "" : t.toString())
+                                .put("sub", sub == null ? "" : sub.toString()).put("folder", it.isBrowsable()).put("play", it.isPlayable()));
+                    }
+                    send(new JSONObject().put("t", "browse").put("id", id == null ? "" : id).put("items", arr));
+                } catch (Exception ignored) {}
+            }
+            @Override public void onError(String parentId) { browseErr(id, "这个列表打不开"); }
+        });
+    }
+
+    private void browseErr(String id, String msg) {
+        try { send(new JSONObject().put("t", "browse").put("id", id == null ? "" : id).put("err", msg)); } catch (Exception ignored) {}
+    }
+
+    private void playMediaId(String id) {
+        try {
+            if (browser != null && browser.isConnected()) {
+                new MediaController(this, browser.getSessionToken()).getTransportControls().playFromMediaId(id, null);
+            } else if (current != null) {
+                current.getTransportControls().playFromMediaId(id, null);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "playFromMediaId", e);
+        }
+    }
+
+    private void closeBrowser() {
+        try { if (browser != null) browser.disconnect(); } catch (Exception ignored) {}
+        browser = null; browserPkg = null;
+    }
+
     private void handleCommand(JSONObject o) {
         if ("update".equals(o.optString("c"))) { autoUpdate(true); return; }
+        if ("browse".equals(o.optString("c"))) { browse(current != null ? current.getPackageName() : null, o.optString("id")); return; }
+        if ("playId".equals(o.optString("c"))) { playMediaId(o.optString("id")); return; }
         if ("launch".equals(o.optString("c"))) { startPlayer(o.optString("p")); return; }
         if ("vol".equals(o.optString("c"))) { // 副屏调主手机音量：d=+1/-1 调一格，或 v=绝对格数
             try {
@@ -799,6 +866,7 @@ public class BridgeListenerService extends NotificationListenerService {
         out = null;
         displayName = "";
         beat.stop(); // 断开即停律动
+        h.post(this::closeBrowser); // 歌单浏览连接也断掉，不在后台挂着
         BluetoothSocket s = socket;
         socket = null;
         if (s != null) try { s.close(); } catch (Exception ignored) {}
