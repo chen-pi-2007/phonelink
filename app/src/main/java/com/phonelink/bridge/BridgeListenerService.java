@@ -378,6 +378,7 @@ public class BridgeListenerService extends NotificationListenerService {
             MediaController c = current;
             if (c == null) {
                 o.put("none", true);
+                o.put("players", installedPlayers()); // 副屏可以点一个直接开播
                 send(o);
                 return;
             }
@@ -512,8 +513,91 @@ public class BridgeListenerService extends NotificationListenerService {
         } catch (Exception ignored) {}
     }
 
+    // ---------- 副屏唤起播放器开播（主手机上播放器没开着也行） ----------
+
+    /** 装了的音乐 / 听书 App（图标每个只发一次） */
+    private JSONArray installedPlayers() {
+        JSONArray arr = new JSONArray();
+        android.content.pm.PackageManager pm = getPackageManager();
+        java.util.List<String> order = new java.util.ArrayList<>(BEAT_PKGS);
+        for (String p : BOOK_PKGS) if (!order.contains(p)) order.add(p);
+        for (String p : order) {
+            try {
+                pm.getPackageInfo(p, 0);
+                JSONObject x = new JSONObject().put("pkg", p).put("app", appLabel(p));
+                if (!iconSent.contains(p)) {
+                    String ic = appIconB64(p);
+                    if (ic != null) x.put("icon", ic);
+                    iconSent.add(p);
+                }
+                arr.put(x);
+            } catch (Exception ignored) {} // 没装
+        }
+        return arr;
+    }
+
+    /**
+     * 让播放器开始播放，不打开它的界面：
+     * 1. 连接它的媒体浏览服务（车机 / 手表就是这样控制播放器的）直接 play()，进程没开会被系统拉起；
+     * 2. 不让连（有的 App 只允许白名单）就给它发一个“播放”媒体键，和蓝牙耳机按播放键一样；
+     * pkg 为空：交给系统，恢复上次播放的 App。
+     */
+    private void startPlayer(String pkg) {
+        if (pkg == null || pkg.isEmpty()) { mediaKeyToSystem(); return; }
+        Intent q = new Intent(android.service.media.MediaBrowserService.SERVICE_INTERFACE).setPackage(pkg);
+        java.util.List<android.content.pm.ResolveInfo> svcs = getPackageManager().queryIntentServices(q, 0);
+        if (svcs == null || svcs.isEmpty()) { mediaKeyTo(pkg); return; }
+        ComponentName cn = new ComponentName(pkg, svcs.get(0).serviceInfo.name);
+        final android.media.browse.MediaBrowser[] holder = new android.media.browse.MediaBrowser[1];
+        holder[0] = new android.media.browse.MediaBrowser(this, cn, new android.media.browse.MediaBrowser.ConnectionCallback() {
+            @Override public void onConnected() {
+                try {
+                    new MediaController(BridgeListenerService.this, holder[0].getSessionToken()).getTransportControls().play();
+                } catch (Exception e) {
+                    mediaKeyTo(pkg);
+                }
+                h.postDelayed(holder[0]::disconnect, 5000);
+            }
+            @Override public void onConnectionFailed() { mediaKeyTo(pkg); }
+        }, null);
+        try { holder[0].connect(); } catch (Exception e) { mediaKeyTo(pkg); }
+        checkStarted(pkg);
+    }
+
+    private void mediaKeyTo(String pkg) {
+        for (int action : new int[]{android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP}) {
+            Intent i = new Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg);
+            i.putExtra(Intent.EXTRA_KEY_EVENT, new android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_MEDIA_PLAY));
+            sendBroadcast(i);
+        }
+    }
+
+    private void mediaKeyToSystem() {
+        android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
+        am.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_MEDIA_PLAY));
+        am.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_MEDIA_PLAY));
+        checkStarted(null);
+    }
+
+    /** 6 秒后看有没有播起来，告诉副屏结果 */
+    private void checkStarted(String pkg) {
+        h.postDelayed(() -> {
+            boolean ok = false;
+            try {
+                for (MediaController mc : msm.getActiveSessions(new ComponentName(this, BridgeListenerService.class))) {
+                    PlaybackState ps = mc.getPlaybackState();
+                    if ((pkg == null || pkg.equals(mc.getPackageName())) && ps != null && ps.getState() == PlaybackState.STATE_PLAYING) ok = true;
+                }
+            } catch (Exception ignored) {}
+            try { send(new JSONObject().put("t", "launchResult").put("ok", ok).put("app", pkg == null ? "" : appLabel(pkg))); } catch (Exception ignored) {}
+            pickController();
+            pushState();
+        }, 6000);
+    }
+
     private void handleCommand(JSONObject o) {
         if ("update".equals(o.optString("c"))) { autoUpdate(true); return; }
+        if ("launch".equals(o.optString("c"))) { startPlayer(o.optString("p")); return; }
         if ("vol".equals(o.optString("c"))) { // 副屏调主手机音量：d=+1/-1 调一格，或 v=绝对格数
             try {
                 android.media.AudioManager am = getSystemService(android.media.AudioManager.class);

@@ -333,3 +333,11 @@ body.theme-mono .ly .tr { color: inherit; }
 .vol-bar::before { content: ''; position: absolute; left: 0; right: 0; height: 6px; border-radius: 3px; background: rgba(255,255,255,.18); }
 .vol-bar i { position: relative; height: 6px; border-radius: 3px; background: #fff; width: 0; transition: width .15s; }
 .volume b { width: 30px; margin-right: 8px; text-align: right; font-size: 15px; color: var(--dim); font-weight: 600; }
+
+/* 主手机没在播放时的播放器列表 */
+.players { display: flex; flex-wrap: wrap; padding: 6px 0; }
+.player { display: flex; align-items: center; height: 56px; padding: 0 16px 0 10px; margin: 0 10px 10px 0; border: 0; border-radius: 16px;
+  background: var(--glass); color: #fff; font-size: 18px; font-weight: 600; }
+.player img { width: 36px; height: 36px; border-radius: 9px; margin-right: 10px; }
+.player:active { transform: scale(.95); background: rgba(255,255,255,.18); }
+.player.busy { opacity: .6; }

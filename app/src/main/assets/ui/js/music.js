@@ -39,7 +39,11 @@
 
   function render(s) {
     fixCarLyrics(s);
-    if (s.none) { $('title').textContent = '主手机没有在播放'; $('artist').textContent = ''; return; }
+    if (s.none) {
+      $('title').textContent = '主手机没有在播放'; $('artist').textContent = '点一个，主手机直接开播';
+      trackKey = null; renderPlayers(s.players || []);
+      return;
+    }
     var key = s.pkg + '|' + s.title + '|' + s.artist;
     var changed = key !== trackKey;
     trackKey = key; st = s;
@@ -106,6 +110,34 @@
   }
 
   var srcSig = '', icons = {}; // 包名 -> 图标（base64），主手机每个只发一次
+
+  // 主手机没在播放：列出装了的播放器，点一下让主手机在后台开播（不用掏出手机）
+  var playersSig = '', launching = null;
+  function renderPlayers(list) {
+    list.forEach(function (x) { if (x.icon) icons[x.pkg] = x.icon; });
+    var sig = list.map(function (x) { return x.pkg; }).join() + '|' + launching;
+    if (sig === playersSig) return; playersSig = sig;
+    lines = []; lyricEls = []; curLine = -2;
+    var inner = $('lyrics-inner'); inner.innerHTML = ''; inner.style.transform = 'translateY(0)';
+    var box = document.createElement('div'); box.className = 'players';
+    function btn(pkg, label) {
+      var b = document.createElement('button'); b.className = 'player' + (launching === pkg ? ' busy' : '');
+      if (icons[pkg]) { var im = document.createElement('img'); im.src = 'data:image/png;base64,' + icons[pkg]; b.appendChild(im); }
+      var t = document.createElement('span'); t.textContent = launching === pkg ? '正在打开…' : label; b.appendChild(t);
+      b.onclick = function () {
+        launching = pkg; playersSig = ''; renderPlayers(list);
+        PL.send({ t: 'cmd', c: 'launch', p: pkg });
+      };
+      box.appendChild(b);
+    }
+    btn('', '继续上次播放');
+    list.forEach(function (x) { btn(x.pkg, x.app); });
+    inner.appendChild(box);
+  }
+  PL.on('launchResult', function (m) {
+    launching = null; playersSig = '';
+    if (!m.ok) $('artist').textContent = (m.app || '播放器') + ' 没能在后台启动，请在主手机上打开一次';
+  });
   function renderSources(s) {
     // 同一个 App 可能开了多个播放会话（如番茄），按包名合并，有一个在播就算在播
     var byPkg = {}, ss = [];
