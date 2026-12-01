@@ -258,6 +258,7 @@
     if (!lines.length) return;
     pos -= curOffset(); // 推后 = 用更早的时间点去找歌词
     var i = L.indexAt(lines, pos);
+    updateGap(pos, i); // 先处理间奏三个点（会改变排版），再定位当前行
     if (i !== curLine) {
       // 清掉所有旧高亮（重新校准时间后 curLine 被重置，不能只清上一行）
       var olds = document.querySelectorAll('#lyrics-inner .ly.cur, #lyrics-inner .ly.next');
@@ -288,11 +289,42 @@
     lyricOffset = y;
     inner.style.transform = 'translateY(' + y + 'px)';
   }
-  function centerLine(i, animate) {
-    var el = lyricEls[i], box = $('lyrics');
-    if (!el) return;
+  function centerLine(i, animate) { if (lyricEls[i]) centerEl(lyricEls[i], animate); }
+  function centerEl(el, animate) {
+    var box = $('lyrics');
     var y = el.offsetTop - (box.clientHeight - el.offsetHeight) / 2;
     setLyricOffset(-Math.max(0, y), animate);
+  }
+
+  // ---------- 间奏三个点（QQ 音乐 / Apple Music 式） ----------
+  // 前奏或两句之间空出 5 秒以上：在下一句的位置显示三个点，随时间一个个亮起，第三个亮满时下一句正好开唱；
+  // 这期间上一句恢复成普通颜色，视线落在三个点上。逐行歌词只知道开始时间，所以只在前奏时出现。
+  var dotsEl = null, dotsAt = -2;
+  function lineEnd(l) {
+    var w = l.words;
+    return w && w.length ? w[w.length - 1].t + w[w.length - 1].d : l.t + l.d;
+  }
+  function updateGap(pos, i) {
+    var inner = $('lyrics-inner'), next = lines[i + 1];
+    var start = i < 0 ? 0 : lineEnd(lines[i]);
+    var on = !!next && next.t - start >= 5000 && pos >= start + 300 && pos < next.t;
+    if (!dotsEl) { dotsEl = document.createElement('div'); dotsEl.className = 'ly-dots'; dotsEl.innerHTML = '<i></i><i></i><i></i>'; }
+    inner.classList.toggle('gap', on);
+    if (!on) {
+      if (dotsEl.parentNode) dotsEl.parentNode.removeChild(dotsEl);
+      dotsAt = -2;
+      return;
+    }
+    if (dotsAt !== i + 1 || dotsEl.parentNode !== inner) {
+      inner.insertBefore(dotsEl, lyricEls[i + 1] || null);
+      dotsAt = i + 1;
+      if (performance.now() > userScrollUntil) centerEl(dotsEl, true);
+    }
+    var p = (pos - start) / (next.t - start), d = dotsEl.children;
+    for (var k = 0; k < 3; k++) d[k].style.opacity = (0.22 + 0.78 * Math.max(0, Math.min(1, p * 3 - k))).toFixed(2);
+    // 轻轻呼吸；快到下一句时收一下，提示马上开唱
+    var breathe = 1 + 0.07 * Math.sin(performance.now() / 380), tail = p > 0.92 ? 1 - (p - 0.92) * 2.5 : 1;
+    dotsEl.style.transform = 'scale(' + (breathe * tail).toFixed(3) + ')';
   }
   PL.lyricsDrag = {
     start: function () { clearTimeout(recenterTimer); userScrollUntil = Infinity; this.base = lyricOffset; },

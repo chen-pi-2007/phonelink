@@ -114,14 +114,18 @@ button::-moz-focus-inner { border: 0; }
 .lyrics { flex: 1 1 auto; position: relative; min-height: 128px; overflow: hidden; margin: 6px 0 8px;
   -webkit-mask-image: linear-gradient(transparent, #000 15%, #000 85%, transparent); }
 #lyrics-inner { position: absolute; left: 0; right: 0; top: 0; transition: transform .55s var(--spring); }
-.ly { font-size: 25px; line-height: 1.35; padding: 7px 4px; text-align: left; font-weight: 600;
-  color: rgba(255,255,255,.45); transform: scale(.92); filter: blur(.6px);
-  transition: color .4s, transform .55s var(--spring), filter .4s, text-shadow .4s; }
-.ly { transform-origin: left center; }
-.ly.cur { color: #fff; transform: scale(1); filter: none; text-shadow: 0 0 18px rgba(255,255,255,.35); }
+/* 参考 QQ 音乐：不模糊、不缩放、不发光，当前句纯白、其余统一淡灰，骑车时一眼看清 */
+.ly { font-size: 25px; line-height: 1.38; padding: 8px 4px; text-align: left; font-weight: 600;
+  color: rgba(255,255,255,.4); transition: color .35s; }
+.ly.cur { color: #fff; }
+/* 间奏：上一句退回淡灰，三个点接管视线 */
+#lyrics-inner.gap .ly.cur { color: rgba(255,255,255,.4); }
+#lyrics-inner.gap .ly.cur.karaoke .lt { background-image: none; color: rgba(255,255,255,.4); }
+.ly-dots { display: flex; align-items: center; height: 50px; padding: 0 6px; transform-origin: left center; }
+.ly-dots i { width: 13px; height: 13px; margin-right: 12px; border-radius: 50%; background: #fff; opacity: .22; }
 /* 逐字点亮：用渐变遮罩，--p 为当前行进度 0..1 */
 .ly.cur.karaoke .lt { -webkit-box-decoration-break: slice; box-decoration-break: slice; color: transparent; -webkit-background-clip: text; background-clip: text;
-  background-image: linear-gradient(90deg, #fff calc(var(--p, 0) * 100%), rgba(255,255,255,.42) calc(var(--p, 0) * 100% + 6%)); }
+  background-image: linear-gradient(90deg, #fff calc(var(--p, 0) * 100%), rgba(255,255,255,.4) calc(var(--p, 0) * 100% + 4%)); }
 .ly.empty { color: var(--dim); filter: none; transform: none; }
 
 /* ---------- 进度 ---------- */
@@ -229,7 +233,6 @@ body.theme-vinyl.playing .cover img { animation-play-state: running; }
 @keyframes vinylSpin { to { transform: rotate(360deg); } }
 
 /* 星河：歌词带一点冷色光晕 */
-body.theme-galaxy .ly.cur { text-shadow: 0 0 20px rgba(150,190,255,.6); }
 body.theme-galaxy .controls .play { background: rgba(200,220,255,.92); }
 
 /* 日光：纯黑底超大白字，没有特效，户外最清楚也最省电 */
@@ -355,3 +358,6 @@ body.theme-mono .vol-track::before { background: #2a2a2a; }
 .vol-hud i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(255,255,255,.94); transition: height .16s var(--ease-out); }
 .vol-hud svg { position: absolute; left: 50%; bottom: 14px; width: 24px; height: 24px; margin-left: -12px; fill: #fff; mix-blend-mode: difference; }
 .vol-hud svg .w { fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; }
+
+body.lyric-stage .ly-dots { justify-content: center; transform-origin: center; }
+body.lyric-stage .ly-dots i { margin: 0 6px; }

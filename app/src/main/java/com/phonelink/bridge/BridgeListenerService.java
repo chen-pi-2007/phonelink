@@ -132,6 +132,7 @@ public class BridgeListenerService extends NotificationListenerService {
             }
             pickController();
         });
+        carPkgs.addAll(Proto.prefs(this).getStringSet("car_pkgs", java.util.Collections.emptySet()));
         nav = new NavBridge(this, o -> h.post(() -> send(o)), () -> out != null, this::getActiveNotifications);
         nav.start();
         new Thread(this::serverLoop, "bt-server").start();
@@ -192,6 +193,8 @@ public class BridgeListenerService extends NotificationListenerService {
     private String ltPkg = "", ltAlbum = "", ltTitle = "";
     private long ltDur = -1, ltPos;
     private boolean carLyricMode;
+    /** 开着“车载蓝牙歌词”的 App（按包名记住，切走再切回来不用重新识别） */
+    private final java.util.Set<String> carPkgs = new java.util.HashSet<>();
 
     private String[] fixCarLyrics(String pkg, MediaMetadata m, long pos) {
         String title = str(m, MediaMetadata.METADATA_KEY_TITLE);
@@ -199,15 +202,19 @@ public class BridgeListenerService extends NotificationListenerService {
         String album = str(m, MediaMetadata.METADATA_KEY_ALBUM);
         long dur = m.getLong(MediaMetadata.METADATA_KEY_DURATION);
         boolean sameTrack = pkg.equals(ltPkg) && dur > 0 && dur == ltDur && album.equals(ltAlbum);
-        if (!sameTrack) carLyricMode = false;
-        else if (!title.equals(ltTitle) && pos >= ltPos - 3000 && artist.contains("-")) carLyricMode = true;
-        ltPkg = pkg; ltAlbum = album; ltDur = dur; ltTitle = title; ltPos = pos;
-        if (carLyricMode) {
-            int dash = artist.indexOf('-');
-            String realTitle = artist.substring(0, dash).trim();
-            String realArtist = artist.substring(dash + 1).trim();
-            if (!realTitle.isEmpty()) return new String[]{realTitle, realArtist, title};
+        String[] split = CarLyrics.splitArtist(artist);
+        if (!sameTrack) {
+            // 换歌或从别的 App 切回来：这个 App 之前开着车载歌词，就直接沿用（以前要等唱到下一句才认出来，
+            // 暂停时永远认不出，期间拿“当前这句歌词”当歌名去搜，结果只剩一行歌词）
+            carLyricMode = carPkgs.contains(pkg) && split != null;
+        } else if (!title.equals(ltTitle) && pos >= ltPos - 3000 && split != null) {
+            carLyricMode = true;
         }
+        boolean changed = carLyricMode ? carPkgs.add(pkg)
+                : sameTrack && split == null && carPkgs.remove(pkg); // 歌手字段不再是“歌名-歌手”：用户关掉了车载歌词
+        if (changed) Proto.prefs(this).edit().putStringSet("car_pkgs", new java.util.HashSet<>(carPkgs)).apply(); // 更新重启后也记得
+        ltPkg = pkg; ltAlbum = album; ltDur = dur; ltTitle = title; ltPos = pos;
+        if (carLyricMode && split != null) return new String[]{split[0], split[1], title.equals(split[0]) ? null : title};
         return new String[]{title, artist, null};
     }
 
