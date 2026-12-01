@@ -1,13 +1,13 @@
 {
-  "versionCode": 41,
-  "versionName": "0.10.20",
-  "notes": "新增歌单：浏览播放器歌单并点播",
-  "sha256": "d3a3acd47f0390ebfcd55f9fd545160708a4d04216813ade85429fb32dc8129e",
-  "size": 273965,
+  "versionCode": 42,
+  "versionName": "0.10.21",
+  "notes": "播放页改版（参考 Apple Music）；修复歌词有时整体偏下",
+  "sha256": "c2681b8c2819a7720a4dd67e8a91879854bad1956732f45d5cc5956047776250",
+  "size": 274457,
   "apk": [
-    "https://gitee.com/Chenpi167/phonelink/raw/a77a395be15fd516c58cf197e012f3a15a7a0438/dist/PhoneLink-v0.10.20.apk",
-    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/a77a395be15fd516c58cf197e012f3a15a7a0438/dist/PhoneLink-v0.10.20.apk",
-    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.20/PhoneLink-v0.10.20.apk",
-    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.20/PhoneLink-v0.10.20.apk"
+    "https://gitee.com/Chenpi167/phonelink/raw/57f370c510c9e8e4c9fc205ae75b00cdad03bfab/dist/PhoneLink-v0.10.21.apk",
+    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/57f370c510c9e8e4c9fc205ae75b00cdad03bfab/dist/PhoneLink-v0.10.21.apk",
+    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.21/PhoneLink-v0.10.21.apk",
+    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.21/PhoneLink-v0.10.21.apk"
   ]
 }
