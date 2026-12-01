@@ -52,5 +52,7 @@ public class KrcParserTest {
         assertTrue(KrcParser.isCredit(ls.get(0), "我是如此相信"));
         assertTrue(KrcParser.isCredit(ls.get(1), "我是如此相信"));
         assertFalse(KrcParser.isCredit(ls.get(2), "我是如此相信"));
+        List<YrcParser.Line> jp = KrcParser.parse("[0,8000]<0,500,0>打上花火 <500,40,0>- <540,24,0>米津玄師 (よねづ けんし)", null);
+        assertTrue(KrcParser.isCredit(jp.get(0), "打上花火 (烟火)")); // 歌名带括号也能认出标题行
     }
 }

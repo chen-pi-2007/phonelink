@@ -323,17 +323,6 @@ body.gl-on #bg { display: none; }
 .ly.cur .tr { opacity: .85; }
 body.theme-mono .ly .tr { color: inherit; }
 
-/* 主手机音量条 */
-.volume { display: flex; align-items: center; margin-top: 10px; }
-.volume.hidden { display: none; }
-.volume button { width: 52px; height: 44px; border: 0; border-radius: 14px; background: var(--glass); color: #fff; flex: none; }
-.volume button:active { transform: scale(.92); background: rgba(255,255,255,.18); }
-.volume svg { width: 24px; height: 24px; fill: #fff; }
-.vol-bar { flex: 1; height: 44px; margin: 0 10px; position: relative; display: flex; align-items: center; }
-.vol-bar::before { content: ''; position: absolute; left: 0; right: 0; height: 6px; border-radius: 3px; background: rgba(255,255,255,.18); }
-.vol-bar i { position: relative; height: 6px; border-radius: 3px; background: #fff; width: 0; transition: width .15s; }
-.volume b { width: 30px; margin-right: 8px; text-align: right; font-size: 15px; color: var(--dim); font-weight: 600; }
-
 /* 主手机没在播放时的播放器列表 */
 .players { display: flex; flex-wrap: wrap; padding: 6px 0; }
 .player { display: flex; align-items: center; height: 56px; padding: 0 16px 0 10px; margin: 0 10px 10px 0; border: 0; border-radius: 16px;
@@ -342,12 +331,27 @@ body.theme-mono .ly .tr { color: inherit; }
 .player:active { transform: scale(.95); background: rgba(255,255,255,.18); }
 .player.busy { opacity: .6; }
 
-/* 按副屏音量键时弹出的主手机音量提示 */
-.vol-hud { position: fixed; z-index: 7; left: 50%; top: 42%; width: 280px; margin-left: -140px; padding: 16px 20px; border-radius: 22px;
-  display: flex; align-items: center; background: rgba(20,22,28,.88); box-shadow: 0 10px 40px rgba(0,0,0,.5);
-  opacity: 0; transform: scale(.9); pointer-events: none; transition: opacity .2s, transform .25s var(--ease-out); }
+/* 主手机音量：平时一根细条，手指按上去平滑变成粗胶囊（Apple Music 式），两端小喇叭/大喇叭，不显示数字 */
+.volume { display: flex; align-items: center; margin-top: 14px; padding: 0 2px; }
+.volume.hidden { display: none; }
+.vol-ico { width: 22px; height: 22px; flex: none; fill: rgba(255,255,255,.55); transition: fill .25s; }
+.vol-ico .w { fill: none; stroke: rgba(255,255,255,.55); stroke-width: 1.8; stroke-linecap: round; transition: stroke .25s; }
+.vol-track { flex: 1; position: relative; height: 48px; margin: 0 12px; touch-action: none; }
+.vol-track::before, .vol-track i { content: ''; position: absolute; left: 0; top: 50%; height: 8px; margin-top: -4px; border-radius: 999px;
+  transition: height .32s var(--ease-out), margin-top .32s var(--ease-out); }
+.vol-track::before { right: 0; background: rgba(255,255,255,.16); }
+.vol-track i { width: 0; min-width: 8px; background: rgba(255,255,255,.92); transition: width .14s linear, height .32s var(--ease-out), margin-top .32s var(--ease-out); }
+.volume.active .vol-track::before, .volume.active .vol-track i { height: 30px; margin-top: -15px; }
+.volume.active .vol-ico { fill: #fff; }
+.volume.active .vol-ico .w { stroke: #fff; }
+body.theme-mono .vol-track::before { background: #2a2a2a; }
+
+/* 按副屏实体音量键：屏幕右侧（音量键旁）滑出竖向胶囊，由下往上填充（iOS / 安卓 12 式） */
+.vol-hud { position: fixed; z-index: 7; right: 14px; top: 50%; width: 54px; height: 210px; margin-top: -105px; border-radius: 27px; overflow: hidden;
+  background: rgba(28,30,38,.62); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: 0 12px 40px rgba(0,0,0,.45);
+  opacity: 0; transform: translateX(84px) scale(.94); pointer-events: none;
+  transition: opacity .22s, transform .38s var(--ease-out); }
 .vol-hud.show { opacity: 1; transform: none; }
-.vol-hud svg { width: 26px; height: 26px; fill: #fff; flex: none; }
-.vol-hud-bar { flex: 1; height: 8px; margin: 0 14px; border-radius: 4px; background: rgba(255,255,255,.2); overflow: hidden; }
-.vol-hud-bar i { display: block; height: 100%; width: 0; background: #fff; transition: width .15s; }
-.vol-hud b { min-width: 28px; text-align: right; font-size: 18px; color: #fff; white-space: nowrap; }
+.vol-hud i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(255,255,255,.94); transition: height .16s var(--ease-out); }
+.vol-hud svg { position: absolute; left: 50%; bottom: 14px; width: 24px; height: 24px; margin-left: -12px; fill: #fff; mix-blend-mode: difference; }
+.vol-hud svg .w { fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; }

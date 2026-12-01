@@ -69,7 +69,10 @@ final class KrcParser {
         if (t.isEmpty()) return true;
         if (t.matches("^(词|曲|作词|作曲|编曲|制作人|混音|母带|和声|吉他|贝斯|鼓|录音|监制|出品|发行|OP|SP|演唱|原唱)\\s*[:：].*")) return true;
         if (t.matches("(?i)^(lyrics|composed|produced|arranged|written|music)( by)?\\s*[:：].*")) return true;
-        return l.t < 20000 && title != null && !title.isEmpty() && t.startsWith(title) && t.contains(" - ");
+        // 开头的“歌名 - 歌手”行：歌名比对时去掉括号（“打上花火 (烟火)” 对 “打上花火 - 米津玄師”）
+        if (l.t >= 20000 || title == null || title.isEmpty() || !t.contains(" - ")) return false;
+        String head = LyricsMatch.normalize(t.substring(0, t.indexOf(" - ")));
+        return !head.isEmpty() && head.equals(LyricsMatch.normalize(title));
     }
 
     /** [language:...] 里的翻译（type=1），按歌词行顺序一一对应；没有返回 null */

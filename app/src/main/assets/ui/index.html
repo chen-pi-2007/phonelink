@@ -49,11 +49,10 @@
         <button data-cmd="seekBy" data-v="15000" class="small">+15</button>
       </div>
       <!-- 主手机音量：点 −/+ 调一格，点或拖动音量条直接定位；主手机是旧版时不显示 -->
-      <div class="volume hidden" id="volume">
-        <button id="vol-down" aria-label="音量减"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 12h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-        <div class="vol-bar" id="vol-bar"><i id="vol-fill"></i></div>
-        <b id="vol-num">-</b>
-        <button id="vol-up" aria-label="音量加"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M15.5 12h6M18.5 9v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <div class="volume hidden" id="volume" role="slider" aria-label="主手机音量">
+        <svg class="vol-ico" viewBox="0 0 24 24"><path d="M3.5 9.2h3.2L11 5.6v12.8l-4.3-3.6H3.5z"/></svg>
+        <div class="vol-track" id="vol-bar"><i id="vol-fill"></i></div>
+        <svg class="vol-ico" viewBox="0 0 24 24"><path d="M3.5 9.2h3.2L11 5.6v12.8l-4.3-3.6H3.5z"/><path class="w" d="M14.5 9.5a3.5 3.5 0 0 1 0 5M17 7a7 7 0 0 1 0 10"/></svg>
       </div>
     </section>
 
