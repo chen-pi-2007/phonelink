@@ -1,13 +1,13 @@
 {
-  "versionCode": 42,
-  "versionName": "0.10.21",
-  "notes": "播放页改版（参考 Apple Music）；修复歌词有时整体偏下",
-  "sha256": "c2681b8c2819a7720a4dd67e8a91879854bad1956732f45d5cc5956047776250",
-  "size": 274457,
+  "versionCode": 43,
+  "versionName": "0.10.22",
+  "notes": "歌词按钮改成“词”字图标",
+  "sha256": "4747965541075456674af1bf921da9c640eb5365022ecca8f0017808c6811047",
+  "size": 274553,
   "apk": [
-    "https://gitee.com/Chenpi167/phonelink/raw/57f370c510c9e8e4c9fc205ae75b00cdad03bfab/dist/PhoneLink-v0.10.21.apk",
-    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/57f370c510c9e8e4c9fc205ae75b00cdad03bfab/dist/PhoneLink-v0.10.21.apk",
-    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.21/PhoneLink-v0.10.21.apk",
-    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.21/PhoneLink-v0.10.21.apk"
+    "https://gitee.com/Chenpi167/phonelink/raw/239d4495f1657d3be437cb8c23bb7ddae067ac0b/dist/PhoneLink-v0.10.22.apk",
+    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/239d4495f1657d3be437cb8c23bb7ddae067ac0b/dist/PhoneLink-v0.10.22.apk",
+    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.22/PhoneLink-v0.10.22.apk",
+    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.22/PhoneLink-v0.10.22.apk"
   ]
 }
