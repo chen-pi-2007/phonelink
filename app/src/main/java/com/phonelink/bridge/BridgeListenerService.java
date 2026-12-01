@@ -602,8 +602,15 @@ public class BridgeListenerService extends NotificationListenerService {
             try {
                 android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
                 int st = android.media.AudioManager.STREAM_MUSIC;
-                if (o.has("v")) am.setStreamVolume(st, Math.max(0, Math.min(am.getStreamMaxVolume(st), o.optInt("v"))), 0);
-                else am.adjustStreamVolume(st, o.optInt("d") > 0 ? android.media.AudioManager.ADJUST_RAISE : android.media.AudioManager.ADJUST_LOWER, 0);
+                int max = am.getStreamMaxVolume(st);
+                int target;
+                if (o.has("v")) target = o.optInt("v");
+                else {
+                    // 不用系统的“调一格”：vivo 一格是 150 级里的 30 级，只有 5 档，忽大忽小；自己按 15 档算
+                    int step = Math.max(1, Math.round(max / 15f));
+                    target = am.getStreamVolume(st) + (o.optInt("d") > 0 ? step : -step);
+                }
+                am.setStreamVolume(st, Math.max(0, Math.min(max, target)), 0);
                 JSONObject r = new JSONObject().put("t", "vol");
                 putVolume(r);
                 send(r);

@@ -22,7 +22,7 @@
   function step(d) {
     if (vol < 0) return;
     holdUntil = performance.now() + 1500;
-    show(vol + d, max);
+    show(vol + d * Math.max(1, Math.round(max / 15)), max); // 和主手机一样按 15 档预先显示
     PL.send({ t: 'cmd', c: 'vol', d: d });
   }
   /** 拖动时最多每 150ms 发一次绝对值 */
