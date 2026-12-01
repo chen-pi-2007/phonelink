@@ -29,13 +29,6 @@
     if (!same) lt.car = false;
     else if (s.title !== lt.title && (s.pos || 0) >= lt.pos - 3000 && (s.artist || '').indexOf('-') > 0) lt.car = true;
     lt.pkg = s.pkg; lt.album = s.album || ''; lt.dur = s.duration; lt.title = s.title; lt.pos = s.pos || 0;
-    // 暂停时标题不变、上面的判断还没触发，但 QQ 音乐的歌手字段已经是“歌名-歌手”：直接拆开（左边至少 2 个字，避开 A-Lin 这类歌手名）
-    if (!lt.car && /qqmusic/.test(s.pkg || '') && /^.{2,}-.+$/.test(s.artist || '')) {
-      var k = s.artist.indexOf('-'), song = s.artist.slice(0, k).trim();
-      if (song !== s.title) s.line = s.title;
-      s.title = song; s.artist = s.artist.slice(k + 1).trim();
-      return;
-    }
     if (lt.car) {
       var a = s.artist, i = a.indexOf('-');
       s.line = s.title;
@@ -89,7 +82,7 @@
     if (liveHist[liveHist.length - 1] === line) return;
     liveHist.push(line);
     if (liveHist.length > 6) liveHist.shift();
-    var inner = $('lyrics-inner'); inner.innerHTML = '';
+    var inner = $('lyrics-inner'); inner.innerHTML = ''; clearGap(inner);
     inner.style.transform = 'translateY(0)';
     liveHist.forEach(function (t, i) {
       var d = document.createElement('div');
@@ -124,8 +117,8 @@
     list.forEach(function (x) { if (x.icon) icons[x.pkg] = x.icon; });
     var sig = list.map(function (x) { return x.pkg; }).join() + '|' + launching;
     if (sig === playersSig) return; playersSig = sig;
-    lines = []; lyricEls = []; curLine = -2;
-    var inner = $('lyrics-inner'); inner.innerHTML = ''; inner.style.transform = 'translateY(0)';
+    lines = []; lyricEls = []; curLine = -2; lyricKey = null; // 续播同一首歌时要重新铺歌词
+    var inner = $('lyrics-inner'); inner.innerHTML = ''; inner.style.transform = 'translateY(0)'; clearGap(inner);
     var box = document.createElement('div'); box.className = 'players';
     function btn(pkg, label) {
       var b = document.createElement('button'); b.className = 'player' + (launching === pkg ? ' busy' : '');
@@ -179,7 +172,7 @@
 
   function setLines(ls, s) {
     lines = ls; curLine = -2;
-    var inner = $('lyrics-inner'); inner.innerHTML = ''; lyricEls = [];
+    var inner = $('lyrics-inner'); inner.innerHTML = ''; lyricEls = []; clearGap(inner);
     inner.style.transform = 'translateY(0)';
     if (!lines.length) {
       var d = document.createElement('div'); d.className = 'ly empty';
@@ -225,8 +218,9 @@
     return hit / l.length >= 0.8;
   }
   function autoSync(line) {
-    if (!line || line === lastLive || !lines.length) return;
-    lastLive = line;
+    if (!line || line === lastLive) return;
+    lastLive = line; // 先记下：歌词还没到时收到的这句，等歌词到了不能再拿来校准
+    if (!lines.length) return;
     var target = norm(line); if (!target) return;
     var pos = nowPos() - (offsets[songKey()] || 0), best = -1, bestDist = Infinity;
     for (var i = 0; i < lines.length; i++) {
@@ -300,6 +294,7 @@
   // 前奏或两句之间空出 5 秒以上：在下一句的位置显示三个点，随时间一个个亮起，第三个亮满时下一句正好开唱；
   // 这期间上一句恢复成普通颜色，视线落在三个点上。逐行歌词只知道开始时间，所以只在前奏时出现。
   var dotsEl = null, dotsAt = -2;
+  function clearGap(inner) { inner.classList.remove('gap'); dotsAt = -2; }
   function lineEnd(l) {
     var w = l.words;
     return w && w.length ? w[w.length - 1].t + w[w.length - 1].d : l.t + l.d;

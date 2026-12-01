@@ -28,6 +28,8 @@ final class LyricsFetcher {
     private static final String UA = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36";
     private final LruCache<String, JSONObject> cache = new LruCache<>(50);
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
+    /** 当前想要的歌（只有一个搜索线程，快速连切时过期的请求要尽快让路） */
+    private volatile String wanted;
 
     static String key(String title, String artist) { return (title == null ? "" : title) + "|" + (artist == null ? "" : artist); }
 
@@ -35,11 +37,14 @@ final class LyricsFetcher {
 
     void fetch(String pkg, String title, String artist, long durationMs, Callback cb) {
         String key = key(title, artist);
+        wanted = key;
         JSONObject hit = cache.get(key);
         if (hit != null) { cb.onLyrics(key, hit); return; }
         pool.execute(() -> {
+            if (!key.equals(wanted)) return; // 排队期间已经换歌：不再去搜这首过期的
             JSONObject msg = load(key, pkg, title, artist, durationMs);
-            if (!msg.optBoolean("err")) cache.put(key, msg); // 网络失败不缓存，下次换歌回来还能再搜
+            if (msg == null) return;          // 搜到一半换歌了
+            if (!msg.optBoolean("err")) cache.put(key, msg); // 有网络失败就不缓存，下次换歌回来还能再搜
             msg.remove("err");
             cb.onLyrics(key, msg);
         });
@@ -57,6 +62,7 @@ final class LyricsFetcher {
         String[] order = qqFirst ? new String[]{"kugou", "qq", "netease"} : new String[]{"kugou", "netease", "qq"};
         int errors = 0;
         for (String src : order) {
+            if (!key.equals(wanted)) return null; // 每换一个来源前看一眼：已经换歌就放弃
             try {
                 boolean ok = "kugou".equals(src) ? loadKugou(msg, title, artist, durationMs)
                         : "qq".equals(src) ? loadQQ(msg, title, artist, durationMs)
@@ -67,7 +73,7 @@ final class LyricsFetcher {
                 Log.w(TAG, src + " lyrics failed: " + e);
             }
         }
-        if (errors == order.length) { try { msg.put("err", true); } catch (Exception ignored) {} } // 全是网络失败：不缓存
+        if (errors > 0) { try { msg.put("err", true); } catch (Exception ignored) {} } // 有来源是网络失败：结果不可信，不缓存
         return msg;
     }
 

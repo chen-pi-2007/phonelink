@@ -387,6 +387,8 @@ public class BridgeListenerService extends NotificationListenerService {
                 o.put("none", true);
                 o.put("players", installedPlayers()); // 副屏可以点一个直接开播
                 send(o);
+                beat.stop();                   // 播放器都没了：停掉频谱采集，省电
+                lyricKey = null; lastLyrics = null; // 之后续播同一首歌也要重新发歌词
                 return;
             }
             String pkg = c.getPackageName();
@@ -683,8 +685,8 @@ public class BridgeListenerService extends NotificationListenerService {
                 displayName = s.getRemoteDevice().getName();
                 status = "已连接 " + displayName;
                 artSent = false;
-                iconSent.clear();
                 h.post(() -> {
+                    iconSent.clear(); // 和 pushState 在同一个线程里改，避免遍历时被清空
                     pickController(); pushState();
                     if (nav != null) nav.resend();
                     if (lastLyrics != null) send(lastLyrics);

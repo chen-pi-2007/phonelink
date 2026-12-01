@@ -244,6 +244,9 @@ public class DisplayActivity extends Activity {
                 webReady = true;
                 pushConn();
                 if (last != null) toWeb(last.toString());
+                // 蓝牙常比网页先就绪：歌词和导航也要补发，否则这首歌一直“暂无歌词”
+                if (lastLyricsRaw != null) toWeb(lastLyricsRaw);
+                if (lastNavRaw != null) toWeb(lastNavRaw);
             }
         });
         web.loadUrl("file:///android_asset/ui/index.html");
@@ -494,7 +497,8 @@ public class DisplayActivity extends Activity {
     protected void onResume() {
         super.onResume();
         foreground = true;
-        if (gaveUp) resetReconnect();
+        // 每次回到前台都重新给 2 分钟：熄屏期间断开不算“连不上”（否则熄屏超过 2 分钟再亮屏会直接显示已断开）
+        if (gaveUp || failingSince > 0) resetReconnect();
         synchronized (wake) { wake.notifyAll(); }
         if (web != null) web.onResume();
     }
@@ -572,6 +576,8 @@ public class DisplayActivity extends Activity {
                             JSONObject o = new JSONObject(line);
                             String t = o.optString("t");
                             final String raw = line;
+                            if ("lyrics".equals(t)) lastLyricsRaw = raw;
+                            else if ("nav".equals(t)) lastNavRaw = o.optBoolean("end") ? null : raw;
                             if (!"chunk".equals(t)) ui.post(() -> toWeb(raw));
                             if ("state".equals(t)) ui.post(() -> render(o));
                             else if ("nav".equals(t)) ui.post(() -> renderNav(o));
@@ -726,6 +732,8 @@ public class DisplayActivity extends Activity {
 
     private volatile boolean gaveUp;
     private volatile long failingSince, lastRxAt;
+    /** 最近一条歌词 / 导航原文：网页晚于蓝牙加载完时补发 */
+    private volatile String lastLyricsRaw, lastNavRaw;
 
     /** 用户点“重新连接”或重新打开 App：重新开始 2 分钟的重连窗口 */
     private void resetReconnect() {
