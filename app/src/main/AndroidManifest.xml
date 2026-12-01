@@ -54,6 +54,7 @@
             android:exported="false"
             android:launchMode="singleTask"
             android:screenOrientation="unspecified"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
 
         <!-- 主手机：系统绑定的通知监听服务，被杀后系统会自动重新绑定（与 GKD 无障碍保活同理） -->
