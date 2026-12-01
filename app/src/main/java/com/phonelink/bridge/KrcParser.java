@@ -1,0 +1,102 @@
+package com.phonelink.bridge;
+
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.Inflater;
+
+/**
+ * 酷狗 KRC 逐字歌词。下载内容是 base64：去掉开头 4 字节 "krc1"，按 16 字节密钥异或，再 zlib 解压得到文本
+ * （LDDC、Lyricify 等开源歌词工具同样做法）。
+ * 文本格式：[行开始ms,行时长ms]<字相对行开始ms,字时长ms,0>字 …；翻译在 [language:base64(JSON)] 里。
+ */
+final class KrcParser {
+    private static final int[] KEY = {64, 71, 97, 119, 94, 50, 116, 71, 81, 54, 49, 45, 206, 210, 110, 105};
+    private static final Pattern LINE = Pattern.compile("^\\[(\\d+),(\\d+)\\](.*)$");
+    private static final Pattern WORD = Pattern.compile("<(\\d+),(\\d+),\\d+>([^<]*)");
+
+    /** 解密 + 解压，得到 KRC 文本 */
+    static String decode(byte[] raw) throws Exception {
+        if (raw.length <= 4) return "";
+        byte[] x = new byte[raw.length - 4];
+        for (int i = 0; i < x.length; i++) x[i] = (byte) (raw[i + 4] ^ KEY[i % 16]);
+        Inflater inf = new Inflater();
+        inf.setInput(x);
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        while (!inf.finished()) {
+            int n = inf.inflate(buf);
+            if (n == 0 && (inf.needsInput() || inf.needsDictionary())) break;
+            bos.write(buf, 0, n);
+        }
+        inf.end();
+        String s = new String(bos.toByteArray(), StandardCharsets.UTF_8);
+        return s.startsWith("﻿") ? s.substring(1) : s;
+    }
+
+    /** 解析逐字歌词；字的时间换算成整首的绝对时间。title 用于去掉开头“歌名 - 歌手”行 */
+    static List<YrcParser.Line> parse(String krc, String title) {
+        List<YrcParser.Line> out = new ArrayList<>();
+        if (krc == null) return out;
+        for (String raw : krc.split("\\r?\\n")) {
+            Matcher m = LINE.matcher(raw.trim());
+            if (!m.matches()) continue;
+            YrcParser.Line l = new YrcParser.Line();
+            l.t = Long.parseLong(m.group(1));
+            l.d = Long.parseLong(m.group(2));
+            StringBuilder text = new StringBuilder();
+            Matcher w = WORD.matcher(m.group(3));
+            while (w.find()) {
+                YrcParser.Word wd = new YrcParser.Word();
+                wd.t = l.t + Long.parseLong(w.group(1));
+                wd.d = Long.parseLong(w.group(2));
+                wd.w = w.group(3);
+                l.words.add(wd);
+                text.append(wd.w);
+            }
+            l.text = text.toString().trim();
+            out.add(l);
+        }
+        return out;
+    }
+
+    /** 署名行（作词、作曲、开头“歌名 - 歌手”）：只在歌曲开头附近过滤，避免误删正文 */
+    static boolean isCredit(YrcParser.Line l, String title) {
+        String t = l.text;
+        if (t.isEmpty()) return true;
+        if (t.matches("^(词|曲|作词|作曲|编曲|制作人|混音|母带|和声|吉他|贝斯|鼓|录音|监制|出品|发行|OP|SP|演唱|原唱)\\s*[:：].*")) return true;
+        if (t.matches("(?i)^(lyrics|composed|produced|arranged|written|music)( by)?\\s*[:：].*")) return true;
+        return l.t < 20000 && title != null && !title.isEmpty() && t.startsWith(title) && t.contains(" - ");
+    }
+
+    /** [language:...] 里的翻译（type=1），按歌词行顺序一一对应；没有返回 null */
+    static List<String> translations(String krc) {
+        Matcher m = Pattern.compile("\\[language:([^\\]]+)\\]").matcher(krc == null ? "" : krc);
+        if (!m.find()) return null;
+        try {
+            String json = new String(android.util.Base64.decode(m.group(1), android.util.Base64.DEFAULT), StandardCharsets.UTF_8);
+            org.json.JSONArray content = new org.json.JSONObject(json).optJSONArray("content");
+            if (content == null) return null;
+            for (int i = 0; i < content.length(); i++) {
+                org.json.JSONObject c = content.getJSONObject(i);
+                if (c.optInt("type") != 1) continue;
+                org.json.JSONArray rows = c.optJSONArray("lyricContent");
+                if (rows == null) return null;
+                List<String> tr = new ArrayList<>();
+                for (int k = 0; k < rows.length(); k++) {
+                    org.json.JSONArray row = rows.optJSONArray(k);
+                    StringBuilder sb = new StringBuilder();
+                    if (row != null) for (int j = 0; j < row.length(); j++) sb.append(row.optString(j));
+                    tr.add(sb.toString().trim());
+                }
+                return tr;
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    private KrcParser() {}
+}

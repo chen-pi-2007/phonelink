@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 /** 网易云逐字歌词（yrc）解析：[行开始,行时长](字开始,字时长,0)字... 纯 Java，可单元测试。 */
 final class YrcParser {
     static final class Word { long t, d; String w; }
-    static final class Line { long t, d; String text; List<Word> words = new ArrayList<>(); }
+    static final class Line { long t, d; String text, tr; List<Word> words = new ArrayList<>(); }
 
     private static final Pattern LINE = Pattern.compile("^\\[(\\d+),(\\d+)\\](.*)$");
     private static final Pattern WORD = Pattern.compile("\\((\\d+),(\\d+),\\d+\\)([^(]*)");

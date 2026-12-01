@@ -204,7 +204,7 @@
 
   /** 自动校准：播放器（车载蓝牙歌词）刚发来新的一句时，这一句就是“现在”开始唱的；
    *  在整首歌词里找到同一句，算出偏差对齐。之后整首都跟着播放器的节奏走。 */
-  var lastLive = '';
+  var lastLive = '', LIVE_DELAY = 350;
   function norm(t) { return String(t || '').replace(/[\s，。,.!?！？、'"“”‘’()（）-]/g, '').toLowerCase(); }
   /** 两边歌词文字常有细小差异（标点、个别字、多一个语气词）：完全相同，或较长一句包含较短一句，或八成字相同都算同一句 */
   function sameLine(a, b) {
@@ -228,8 +228,11 @@
       if (d < bestDist) { bestDist = d; best = i; } // 同一句歌词出现多次时取最接近的
     }
     if (best < 0) return;
-    var off = pos - lines[best].t;
-    if (Math.abs(off) < 60000) { autoOffset = off; curLine = -2; }
+    // 播放器发出这一句 → 主手机收到 → 蓝牙到副屏，路上约 0.35 秒：收到时这句其实已经唱了一小会儿，要扣掉，
+    // 否则歌词会被整体往后推（之前“慢半拍”的原因）。
+    var off = pos - LIVE_DELAY - lines[best].t;
+    // 只纠正明显对不上的时间轴（差 1.2 秒以上，如版本不同）；按时长匹配到的歌词本来就是准的，小抖动不去动它
+    if (Math.abs(off) < 60000 && Math.abs(off - autoOffset) > 1200) { autoOffset = off; curLine = -2; }
   }
   function showOffset() {
     var o = curOffset() / 1000, el = document.getElementById('off-val');

@@ -38,13 +38,17 @@
   /** 当前行唱到哪里了（0..1）。有逐字时间按字数比例算，否则按行时长线性算。 */
   function wordProgress(line, ms) {
     var w = line.words;
-    if (!w || !w.length) return clamp01((ms - line.t) / Math.max(1, line.d));
-    var done = 0;
+    // 只有逐行时间：不知道每个字什么时候唱，不做假的匀速扫亮，整句直接亮起
+    if (!w || !w.length) return ms >= line.t ? 1 : 0;
+    // 逐字：每个字按自己的开始时间和时长扫，按文字长度加权（英文单词比单个汉字宽）
+    var done = 0, total = 0;
     for (var i = 0; i < w.length; i++) {
-      if (ms >= w[i].t + w[i].d) done += 1;
-      else if (ms > w[i].t) done += (ms - w[i].t) / Math.max(1, w[i].d);
+      var len = Math.max(1, String(w[i].w || '').trim().length);
+      total += len;
+      if (ms >= w[i].t + w[i].d) done += len;
+      else if (ms > w[i].t) done += len * (ms - w[i].t) / Math.max(1, w[i].d);
     }
-    return clamp01(done / w.length);
+    return clamp01(done / total);
   }
 
   /** 把翻译歌词（同样是 LRC）按时间挂到原歌词每一行的 tr 上；“//” 是 QQ 的空翻译占位，跳过 */

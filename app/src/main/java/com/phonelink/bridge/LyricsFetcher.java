@@ -53,18 +53,88 @@ final class LyricsFetcher {
             msg.put("lines", new JSONArray());
         } catch (Exception ignored) {}
         boolean qqFirst = pkg != null && pkg.startsWith("com.tencent.qqmusic");
+        // 酷狗逐字歌词优先：每个字都有自己的时间，扫亮跟着真实唱速走（逐行歌词只能整句匀速）
+        String[] order = qqFirst ? new String[]{"kugou", "qq", "netease"} : new String[]{"kugou", "netease", "qq"};
         int errors = 0;
-        for (int round = 0; round < 2; round++) {
-            boolean useQQ = (round == 0) == qqFirst;
+        for (String src : order) {
             try {
-                if (useQQ ? loadQQ(msg, title, artist, durationMs) : loadNetease(msg, title, artist, durationMs)) return msg;
+                boolean ok = "kugou".equals(src) ? loadKugou(msg, title, artist, durationMs)
+                        : "qq".equals(src) ? loadQQ(msg, title, artist, durationMs)
+                        : loadNetease(msg, title, artist, durationMs);
+                if (ok) return msg;
             } catch (Exception e) {
                 errors++;
-                Log.w(TAG, (useQQ ? "qq" : "netease") + " lyrics failed: " + e);
+                Log.w(TAG, src + " lyrics failed: " + e);
             }
         }
-        if (errors == 2) { try { msg.put("err", true); } catch (Exception ignored) {} } // 两家都是网络失败：不缓存
+        if (errors == order.length) { try { msg.put("err", true); } catch (Exception ignored) {} } // 全是网络失败：不缓存
         return msg;
+    }
+
+    /** 酷狗曲库（周杰伦等网易云没有的歌也有）：KRC 逐字歌词 + 翻译 */
+    private boolean loadKugou(JSONObject msg, String title, String artist, long durationMs) throws Exception {
+        String t = LyricsMatch.searchTitle(title);
+        String kw = (artist == null || artist.isEmpty() ? "" : artist + " - ") + t;
+        JSONObject r = new JSONObject(get("https://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword="
+                + URLEncoder.encode(kw, "UTF-8") + (durationMs > 0 ? "&duration=" + durationMs : ""), "https://www.kugou.com/"));
+        JSONArray cands = r.optJSONArray("candidates");
+        if (cands == null) return false;
+        JSONObject best = null;
+        int bestScore = 59;
+        for (int i = 0; i < cands.length(); i++) {
+            JSONObject c = cands.getJSONObject(i);
+            List<String> artists = new ArrayList<>();
+            for (String a : c.optString("singer").split("[、/&,，]")) artists.add(a.trim());
+            int sc = LyricsMatch.score(t, artist, c.optString("song"), artists);
+            if (sc > 0) sc += LyricsMatch.durationBonus(durationMs, c.optLong("duration"));
+            if (sc > bestScore) { bestScore = sc; best = c; }
+        }
+        if (best == null) return false;
+        JSONObject d = new JSONObject(get("https://lyrics.kugou.com/download?ver=1&client=pc&fmt=krc&charset=utf8&id="
+                + best.optString("id") + "&accesskey=" + best.optString("accesskey"), "https://www.kugou.com/"));
+        String content = d.optString("content");
+        if (content.isEmpty()) return false;
+        String krc = KrcParser.decode(android.util.Base64.decode(content, android.util.Base64.DEFAULT));
+        List<YrcParser.Line> all = KrcParser.parse(krc, title);
+        List<String> tr = KrcParser.translations(krc);
+        if (tr != null && tr.size() == all.size()) for (int i = 0; i < all.size(); i++) all.get(i).tr = tr.get(i);
+        List<YrcParser.Line> lines = new ArrayList<>();
+        for (YrcParser.Line l : all) if (!KrcParser.isCredit(l, t)) lines.add(l);
+        if (lines.size() < 3) return false;
+        // 外文歌没带翻译：去 QQ 曲库补一份翻译
+        if (tr == null && !hasCjk(lines)) {
+            try { String tl = qqTrans(t, artist, durationMs); if (!tl.isEmpty()) msg.put("tlrc", tl); } catch (Exception ignored) {}
+        }
+        msg.put("lines", toJson(lines));
+        msg.put("src", "kugou");
+        return true;
+    }
+
+    private static boolean hasCjk(List<YrcParser.Line> lines) {
+        int cjk = 0, all = 0;
+        for (YrcParser.Line l : lines) for (char ch : l.text.toCharArray()) {
+            if (Character.isLetter(ch)) { all++; if (ch >= 0x4E00 && ch <= 0x9FFF) cjk++; }
+        }
+        return all == 0 || cjk * 3 > all;
+    }
+
+    /** 只取 QQ 曲库的翻译 */
+    private String qqTrans(String title, String artist, long durationMs) throws Exception {
+        String mid = searchQQ(title, artist, title + " " + (artist == null ? "" : artist), durationMs);
+        if (mid == null) return "";
+        JSONObject d = qqLyric(mid);
+        return d == null ? "" : b64(d.optString("trans"));
+    }
+
+    private JSONObject qqLyric(String mid) throws Exception {
+        JSONObject body = new JSONObject();
+        body.put("comm", new JSONObject().put("ct", "19").put("cv", "1859"));
+        body.put("req", new JSONObject()
+                .put("module", "music.musichallSong.PlayLyricInfo")
+                .put("method", "GetPlayLyricInfo")
+                .put("param", new JSONObject().put("songMID", mid).put("trans", 1).put("roma", 0).put("crypt", 0).put("qrc", 0)));
+        return new JSONObject(post("https://u.y.qq.com/cgi-bin/musicu.fcg", body.toString()))
+                .getJSONObject("req").getJSONObject("data");
     }
 
     /** 网易云：逐字歌词（yrc）优先，没有就逐行；附带中文翻译（tlyric） */
@@ -92,14 +162,7 @@ final class LyricsFetcher {
         String mid = searchQQ(t, artist, t + " " + (artist == null ? "" : artist), durationMs);
         if (mid == null) mid = searchQQ(t, artist, t, durationMs);
         if (mid == null) return false;
-        JSONObject body = new JSONObject();
-        body.put("comm", new JSONObject().put("ct", "19").put("cv", "1859"));
-        body.put("req", new JSONObject()
-                .put("module", "music.musichallSong.PlayLyricInfo")
-                .put("method", "GetPlayLyricInfo")
-                .put("param", new JSONObject().put("songMID", mid).put("trans", 1).put("roma", 0).put("crypt", 0).put("qrc", 0)));
-        JSONObject d = new JSONObject(post("https://u.y.qq.com/cgi-bin/musicu.fcg", body.toString()))
-                .getJSONObject("req").getJSONObject("data");
+        JSONObject d = qqLyric(mid);
         String lrc = b64(d.optString("lyric"));
         if (lrc.trim().isEmpty() || !lrc.contains("[")) return false;
         msg.put("lrc", stripCredits(lrc, title));
@@ -176,6 +239,7 @@ final class LyricsFetcher {
             o.put("t", l.t);
             o.put("d", l.d);
             o.put("text", l.text);
+            if (l.tr != null && !l.tr.isEmpty() && !l.tr.equals(l.text)) o.put("tr", l.tr);
             JSONArray ws = new JSONArray();
             for (YrcParser.Word w : l.words) {
                 JSONObject wo = new JSONObject();
