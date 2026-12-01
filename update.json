@@ -1,13 +1,13 @@
 {
-  "versionCode": 27,
-  "versionName": "0.10.6",
-  "notes": "律动重做（跟着低音连续呼吸，可调延迟）；长歌词折行不再两行同时亮；搜不到整首歌词时也能滚动显示；歌词搜索更稳",
-  "sha256": "b564b94cfef3db8a465a179a1bb2e6e4bcdc7af89ab45bdef608b03178b2bd4a",
-  "size": 256328,
+  "versionCode": 28,
+  "versionName": "0.10.7",
+  "notes": "歌词接入QQ音乐曲库（周杰伦等网易云没有的歌也有歌词了），外文歌带中文翻译；没歌词时提示居中；没连主手机也能更新",
+  "sha256": "d6069afedb26b898c157d1bb291824bbe5c52489d749c69381462eb3d5ee57d1",
+  "size": 258836,
   "apk": [
-    "https://gitee.com/Chenpi167/phonelink/raw/3016f73cf9beab816f3cfddb6adb0d05e5755612/dist/PhoneLink-v0.10.6.apk",
-    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/3016f73cf9beab816f3cfddb6adb0d05e5755612/dist/PhoneLink-v0.10.6.apk",
-    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.6/PhoneLink-v0.10.6.apk",
-    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.6/PhoneLink-v0.10.6.apk"
+    "https://gitee.com/Chenpi167/phonelink/raw/9b1c51c1d45a5ab9d90da2c8b2d9bcd66f865de3/dist/PhoneLink-v0.10.7.apk",
+    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/9b1c51c1d45a5ab9d90da2c8b2d9bcd66f865de3/dist/PhoneLink-v0.10.7.apk",
+    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.7/PhoneLink-v0.10.7.apk",
+    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.7/PhoneLink-v0.10.7.apk"
   ]
 }
