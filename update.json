@@ -1,13 +1,13 @@
 {
-  "versionCode": 33,
-  "versionName": "0.10.12",
-  "notes": "旋转屏幕不再重播开场动画",
-  "sha256": "4fc9f68ceb45ff5be66dc726d362045108c7a57dd70a972d9a6637fc8bfaba3b",
-  "size": 266084,
+  "versionCode": 34,
+  "versionName": "0.10.13",
+  "notes": "修复歌手栏显示“歌名-歌手”",
+  "sha256": "19c553d7ff1fe8006cd4c3d6b2561b2af13c4d7556a70fdacaeaa4fda2421e3b",
+  "size": 266260,
   "apk": [
-    "https://gitee.com/Chenpi167/phonelink/raw/892f3f36bd880f57cbadaa68260e1f76d46310df/dist/PhoneLink-v0.10.12.apk",
-    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/892f3f36bd880f57cbadaa68260e1f76d46310df/dist/PhoneLink-v0.10.12.apk",
-    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.12/PhoneLink-v0.10.12.apk",
-    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.12/PhoneLink-v0.10.12.apk"
+    "https://gitee.com/Chenpi167/phonelink/raw/6ff770016291bbd132a049aae1ddb6f281608e2a/dist/PhoneLink-v0.10.13.apk",
+    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/6ff770016291bbd132a049aae1ddb6f281608e2a/dist/PhoneLink-v0.10.13.apk",
+    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.13/PhoneLink-v0.10.13.apk",
+    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.13/PhoneLink-v0.10.13.apk"
   ]
 }
