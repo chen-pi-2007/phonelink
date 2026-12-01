@@ -1,13 +1,13 @@
 {
-  "versionCode": 31,
-  "versionName": "0.10.10",
-  "notes": "副屏的音量键直接调主手机音量",
-  "sha256": "c483ba65effb27e319f1e75a13f72d4ea2cc5b0d014e9fe1c9e9297f51c2f4b4",
-  "size": 263396,
+  "versionCode": 32,
+  "versionName": "0.10.11",
+  "notes": "歌词逐字跟唱（不再匀速）、修复歌词慢半拍",
+  "sha256": "c34a54d9721a5e28dc69a25b9dafc0b65d72cac086efc371b3b7ced5d8693a67",
+  "size": 266052,
   "apk": [
-    "https://gitee.com/Chenpi167/phonelink/raw/c51b07c2ae7f7fd46e4be6c26558b58fe64a0bcc/dist/PhoneLink-v0.10.10.apk",
-    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/c51b07c2ae7f7fd46e4be6c26558b58fe64a0bcc/dist/PhoneLink-v0.10.10.apk",
-    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.10/PhoneLink-v0.10.10.apk",
-    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.10/PhoneLink-v0.10.10.apk"
+    "https://gitee.com/Chenpi167/phonelink/raw/a1c39aaae04559b54cae06fb43a8d2fa576dddc4/dist/PhoneLink-v0.10.11.apk",
+    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/a1c39aaae04559b54cae06fb43a8d2fa576dddc4/dist/PhoneLink-v0.10.11.apk",
+    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.11/PhoneLink-v0.10.11.apk",
+    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.11/PhoneLink-v0.10.11.apk"
   ]
 }
