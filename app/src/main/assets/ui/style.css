@@ -252,7 +252,7 @@ body.lyric-stage .ly { text-align: center; transform-origin: center; opacity: 0;
   transform: translateY(18px) scale(.9); filter: blur(6px);
   transition: opacity .5s, transform .6s var(--ease-out), filter .5s, color .4s; }
 body.lyric-stage .ly.past { opacity: 0; transform: translateY(-22px) scale(.92); filter: blur(4px); }
-body.lyric-stage .ly.next { opacity: .32; transform: none; filter: blur(.5px); }
+body.lyric-stage .ly.next { opacity: .5; transform: none; filter: blur(.5px); }
 body.lyric-stage .ly.cur { opacity: 1; font-size: 34px; font-weight: 800; transform: none; filter: none;
   text-shadow: 0 0 24px rgba(255,255,255,.45), 0 0 4px rgba(255,255,255,.6); }
 body.lyric-stage .ly.empty { opacity: 1; filter: none; transform: none; }

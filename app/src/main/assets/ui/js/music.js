@@ -271,6 +271,11 @@
         // 当前行滚到歌词框中间（弹簧缓动由 CSS 负责）
         if (performance.now() > userScrollUntil) centerLine(i, true);
         if (!window.__hasBeat) PL.bg.pulse(0.45); // 没有真实律动时用换行驱动
+      } else if (lyricEls[0]) {
+        // 还没唱到第一句（前奏 / 刚切歌暂停在 0:00）：把第一句标成“下一句”。
+        // 舞台样式只显示当前句和下一句，不标的话整屏是空的
+        lyricEls[0].classList.add('next');
+        if (performance.now() > userScrollUntil) centerLine(0, true);
       }
     }
     var cur = lyricEls[curLine];
@@ -290,7 +295,9 @@
   function centerEl(el, animate) {
     var box = $('lyrics');
     var y = el.offsetTop - (box.clientHeight - el.offsetHeight) / 2;
-    setLyricOffset(-Math.max(0, y), animate);
+    // 列表样式：开头几句贴着顶部（Apple Music 式）；舞台样式：任何一句都放在正中间
+    var stage = document.body.classList.contains('lyric-stage');
+    setLyricOffset(-(stage ? y : Math.max(0, y)), animate);
   }
 
   // ---------- 间奏三个点（QQ 音乐 / Apple Music 式） ----------

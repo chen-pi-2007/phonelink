@@ -116,6 +116,7 @@
       document.querySelectorAll('.lmode').forEach(function (el) { el.classList.toggle('on', el.dataset.m === m); });
       try { localStorage.setItem('pl-lyric', m); } catch (e) {}
     }
+    if (/stage/.test(location.search)) lm = 'stage'; // 电脑上截图测试用
     setLm(lm);
     document.querySelectorAll('.lmode').forEach(function (el) { el.addEventListener('click', function () { setLm(el.dataset.m); }); });
     // 底部歌词按钮：列表 / 舞台 来回切
