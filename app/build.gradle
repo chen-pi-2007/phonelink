@@ -10,8 +10,8 @@ android {
         applicationId 'com.phonelink.bridge'
         minSdk 26
         targetSdk 34
-        versionCode 42
-        versionName '0.10.21'
+        versionCode 43
+        versionName '0.10.22'
     }
     signingConfigs {
         release {

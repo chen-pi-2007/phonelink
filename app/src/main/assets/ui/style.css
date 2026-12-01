@@ -399,3 +399,7 @@ body.lyric-stage .ly-dots i { margin: 0 6px; }
 .tool svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tool:active { color: #fff; }
 body.lyric-stage #lyr-btn { color: #fff; }
+
+/* 歌词样式按钮：照 QQ 音乐，圆角方框里一个“词”字（之前的对话气泡容易被看成评论） */
+.tool .ci { display: inline-block; width: 24px; height: 24px; line-height: 20px; border: 1.8px solid currentColor; border-radius: 6px;
+  font-size: 13px; font-weight: 600; text-align: center; box-sizing: border-box; }
