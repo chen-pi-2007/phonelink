@@ -1,13 +1,13 @@
 {
-  "versionCode": 38,
-  "versionName": "0.10.17",
-  "notes": "修复从番茄切回QQ音乐只剩一行歌词；歌词样式参考QQ音乐并加间奏三个点",
-  "sha256": "31c3956eac9f162189e11a2a43c35819e9e5ca9b630ea5fe6c992cecdf3b3c58",
-  "size": 268316,
+  "versionCode": 39,
+  "versionName": "0.10.18",
+  "notes": "修复熄屏后亮屏不重连、续播无歌词、开屏偶尔暂无歌词等8个问题",
+  "sha256": "dfda2cf544c384cb0fb3054a49ee3860da2f7b253ab3f21b7926333ff57b914b",
+  "size": 268432,
   "apk": [
-    "https://gitee.com/Chenpi167/phonelink/raw/11fa2dd8a5a015b3e949f96faf02ebeef67d462e/dist/PhoneLink-v0.10.17.apk",
-    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/11fa2dd8a5a015b3e949f96faf02ebeef67d462e/dist/PhoneLink-v0.10.17.apk",
-    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.17/PhoneLink-v0.10.17.apk",
-    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.17/PhoneLink-v0.10.17.apk"
+    "https://gitee.com/Chenpi167/phonelink/raw/992944c629e22f242174bb03dc746a90b9f75dc8/dist/PhoneLink-v0.10.18.apk",
+    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/992944c629e22f242174bb03dc746a90b9f75dc8/dist/PhoneLink-v0.10.18.apk",
+    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.18/PhoneLink-v0.10.18.apk",
+    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.18/PhoneLink-v0.10.18.apk"
   ]
 }
