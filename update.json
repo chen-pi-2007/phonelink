@@ -1,13 +1,13 @@
 {
-  "versionCode": 32,
-  "versionName": "0.10.11",
-  "notes": "歌词逐字跟唱（不再匀速）、修复歌词慢半拍",
-  "sha256": "c34a54d9721a5e28dc69a25b9dafc0b65d72cac086efc371b3b7ced5d8693a67",
-  "size": 266052,
+  "versionCode": 33,
+  "versionName": "0.10.12",
+  "notes": "旋转屏幕不再重播开场动画",
+  "sha256": "4fc9f68ceb45ff5be66dc726d362045108c7a57dd70a972d9a6637fc8bfaba3b",
+  "size": 266084,
   "apk": [
-    "https://gitee.com/Chenpi167/phonelink/raw/a1c39aaae04559b54cae06fb43a8d2fa576dddc4/dist/PhoneLink-v0.10.11.apk",
-    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/a1c39aaae04559b54cae06fb43a8d2fa576dddc4/dist/PhoneLink-v0.10.11.apk",
-    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.11/PhoneLink-v0.10.11.apk",
-    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.11/PhoneLink-v0.10.11.apk"
+    "https://gitee.com/Chenpi167/phonelink/raw/892f3f36bd880f57cbadaa68260e1f76d46310df/dist/PhoneLink-v0.10.12.apk",
+    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/892f3f36bd880f57cbadaa68260e1f76d46310df/dist/PhoneLink-v0.10.12.apk",
+    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.12/PhoneLink-v0.10.12.apk",
+    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.12/PhoneLink-v0.10.12.apk"
   ]
 }
