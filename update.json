@@ -1,13 +1,13 @@
 {
-  "versionCode": 30,
-  "versionName": "0.10.9",
-  "notes": "主手机没在播放时，副屏列出播放器，点一下主手机直接在后台开播",
-  "sha256": "ac8a9e39d094c11159f4e60fdc14b241293a419cc9754bad2fcedcd4967c4603",
-  "size": 262672,
+  "versionCode": 31,
+  "versionName": "0.10.10",
+  "notes": "副屏的音量键直接调主手机音量",
+  "sha256": "c483ba65effb27e319f1e75a13f72d4ea2cc5b0d014e9fe1c9e9297f51c2f4b4",
+  "size": 263396,
   "apk": [
-    "https://gitee.com/Chenpi167/phonelink/raw/77261b39c3af0ea9b7e6ba0dab450812b669a533/dist/PhoneLink-v0.10.9.apk",
-    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/77261b39c3af0ea9b7e6ba0dab450812b669a533/dist/PhoneLink-v0.10.9.apk",
-    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.9/PhoneLink-v0.10.9.apk",
-    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.9/PhoneLink-v0.10.9.apk"
+    "https://gitee.com/Chenpi167/phonelink/raw/c51b07c2ae7f7fd46e4be6c26558b58fe64a0bcc/dist/PhoneLink-v0.10.10.apk",
+    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/c51b07c2ae7f7fd46e4be6c26558b58fe64a0bcc/dist/PhoneLink-v0.10.10.apk",
+    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.10/PhoneLink-v0.10.10.apk",
+    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.10/PhoneLink-v0.10.10.apk"
   ]
 }
