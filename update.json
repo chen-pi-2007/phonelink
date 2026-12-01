@@ -1,13 +1,13 @@
 {
-  "versionCode": 39,
-  "versionName": "0.10.18",
-  "notes": "修复熄屏后亮屏不重连、续播无歌词、开屏偶尔暂无歌词等8个问题",
-  "sha256": "dfda2cf544c384cb0fb3054a49ee3860da2f7b253ab3f21b7926333ff57b914b",
-  "size": 268432,
+  "versionCode": 40,
+  "versionName": "0.10.19",
+  "notes": "切歌改为整页滑动，上一首预加载，不再抖动",
+  "sha256": "2c40cc979bd5dead34e6702ef70036ccbec3412a06e3fcfeb6f9b17b27891fd5",
+  "size": 270256,
   "apk": [
-    "https://gitee.com/Chenpi167/phonelink/raw/992944c629e22f242174bb03dc746a90b9f75dc8/dist/PhoneLink-v0.10.18.apk",
-    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/992944c629e22f242174bb03dc746a90b9f75dc8/dist/PhoneLink-v0.10.18.apk",
-    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.18/PhoneLink-v0.10.18.apk",
-    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.18/PhoneLink-v0.10.18.apk"
+    "https://gitee.com/Chenpi167/phonelink/raw/868e5ea48f7d0836d866a95b6a4caa1f15ffab7c/dist/PhoneLink-v0.10.19.apk",
+    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/868e5ea48f7d0836d866a95b6a4caa1f15ffab7c/dist/PhoneLink-v0.10.19.apk",
+    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.19/PhoneLink-v0.10.19.apk",
+    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.19/PhoneLink-v0.10.19.apk"
   ]
 }
