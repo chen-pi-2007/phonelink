@@ -37,6 +37,27 @@
     }, 150);
   }
 
+  // 副屏实体音量键（原生转过来）：调主手机音量，屏幕中间弹出音量提示 1.5 秒
+  var hud = null, hudTimer = null;
+  function showHud() {
+    if (!hud) {
+      hud = document.createElement('div'); hud.className = 'vol-hud';
+      hud.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/></svg><div class="vol-hud-bar"><i></i></div><b></b>';
+      document.body.appendChild(hud);
+    }
+    var known = vol >= 0;
+    hud.querySelector('i').style.width = known ? (vol / max * 100).toFixed(1) + '%' : '0';
+    hud.querySelector('b').textContent = known ? vol : '主手机需更新';
+    hud.classList.add('show');
+    clearTimeout(hudTimer);
+    hudTimer = setTimeout(function () { hud.classList.remove('show'); }, 1500);
+  }
+  PL.volKey = function (d) {
+    if (vol >= 0) step(d);
+    showHud();
+  };
+  PL.on('vol', function () { if (hud && hud.classList.contains('show')) showHud(); });
+
   document.addEventListener('DOMContentLoaded', function () {
     $('vol-down').addEventListener('click', function () { step(-1); });
     $('vol-up').addEventListener('click', function () { step(1); });

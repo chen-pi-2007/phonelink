@@ -477,6 +477,19 @@ public class DisplayActivity extends Activity {
     private volatile boolean foreground;
     private final Object wake = new Object();
 
+    /** 连着主手机时，副屏的音量键改为调主手机的媒体音量（副屏自己的音量不变）；没连接时照常调副屏 */
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+        int k = e.getKeyCode();
+        if (connected && webReady && (k == android.view.KeyEvent.KEYCODE_VOLUME_UP || k == android.view.KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            if (e.getAction() == android.view.KeyEvent.ACTION_DOWN) { // 长按会连续触发，一格一格调
+                web.evaluateJavascript("PL.volKey(" + (k == android.view.KeyEvent.KEYCODE_VOLUME_UP ? 1 : -1) + ")", null);
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
     @Override
     protected void onResume() {
         super.onResume();

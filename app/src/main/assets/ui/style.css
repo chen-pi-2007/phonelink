@@ -341,3 +341,13 @@ body.theme-mono .ly .tr { color: inherit; }
 .player img { width: 36px; height: 36px; border-radius: 9px; margin-right: 10px; }
 .player:active { transform: scale(.95); background: rgba(255,255,255,.18); }
 .player.busy { opacity: .6; }
+
+/* 按副屏音量键时弹出的主手机音量提示 */
+.vol-hud { position: fixed; z-index: 7; left: 50%; top: 42%; width: 280px; margin-left: -140px; padding: 16px 20px; border-radius: 22px;
+  display: flex; align-items: center; background: rgba(20,22,28,.88); box-shadow: 0 10px 40px rgba(0,0,0,.5);
+  opacity: 0; transform: scale(.9); pointer-events: none; transition: opacity .2s, transform .25s var(--ease-out); }
+.vol-hud.show { opacity: 1; transform: none; }
+.vol-hud svg { width: 26px; height: 26px; fill: #fff; flex: none; }
+.vol-hud-bar { flex: 1; height: 8px; margin: 0 14px; border-radius: 4px; background: rgba(255,255,255,.2); overflow: hidden; }
+.vol-hud-bar i { display: block; height: 100%; width: 0; background: #fff; transition: width .15s; }
+.vol-hud b { min-width: 28px; text-align: right; font-size: 18px; color: #fff; white-space: nowrap; }
