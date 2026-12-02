@@ -68,6 +68,7 @@
     else if (s.hasArt === false) { $('cover-img').classList.remove('show'); $('cover').classList.add('loaded'); PL.bg.setCover(null); }
 
     dur = s.duration || 0; speed = s.speed || 1; playing = !!s.playing;
+    if (playing && s.playing && baseAt) console.log("DRIFT diff=" + Math.round((s.pos || 0) - nowPos()) + " line=" + (s.line ? 1 : 0)); // 主手机进度 - 副屏推算进度（排查用）
     basePos = s.pos || 0; baseAt = performance.now();
     $('pp').setAttribute('d', playing ? PAUSE : PLAY);
     document.body.classList.toggle('playing', playing);
@@ -166,7 +167,7 @@
   // ---------------- 歌词 ----------------
   // lines：逐字歌词；lrc：逐行歌词原文（网易云普通接口只给这个）
   PL.on('lyrics', function (m) {
-    lyricKey = m.key;
+    lyricKey = m.key; lyricSrc = m.src || '';
     var ls = (m.lines && m.lines.length) ? m.lines : (m.lrc ? L.parseLrc(m.lrc).filter(function (l) { return l.text; }) : []);
     if (m.tlrc && ls.length) L.attachTrans(ls, m.tlrc); // 外文歌：每句下面带中文翻译
     setLines(ls, st);
@@ -207,7 +208,7 @@
 
   /** 自动校准：播放器（车载蓝牙歌词）刚发来新的一句时，这一句就是“现在”开始唱的；
    *  在整首歌词里找到同一句，算出偏差对齐。之后整首都跟着播放器的节奏走。 */
-  var lastLive = '', LIVE_DELAY = 350;
+  var lastLive = '', LIVE_DELAY = 350, lyricSrc = '';
   function norm(t) { return String(t || '').replace(/[\s，。,.!?！？、'"“”‘’()（）-]/g, '').toLowerCase(); }
   /** 两边歌词文字常有细小差异（标点、个别字、多一个语气词）：完全相同，或较长一句包含较短一句，或八成字相同都算同一句 */
   function sameLine(a, b) {
@@ -235,8 +236,12 @@
     // 播放器发出这一句 → 主手机收到 → 蓝牙到副屏，路上约 0.35 秒：收到时这句其实已经唱了一小会儿，要扣掉，
     // 否则歌词会被整体往后推（之前“慢半拍”的原因）。
     var off = pos - LIVE_DELAY - lines[best].t;
-    // 只纠正明显对不上的时间轴（差 1.2 秒以上，如版本不同）；按时长匹配到的歌词本来就是准的，小抖动不去动它
-    if (Math.abs(off) < 60000 && Math.abs(off - autoOffset) > 1200) { autoOffset = off; curLine = -2; }
+    // 酷狗 / QQ 曲库的歌词实测和 QQ 音乐的音频对齐（同一首歌每句开始时间相差 0~150ms），不再去动它，
+    // 只校准网易云这类可能是别的版本的歌词。日志记录“播放器换句时刻 - 我们时间轴”的差，用来排查音词不同步。
+    var trusted = lyricSrc === 'kugou' || lyricSrc === 'qq';
+    var apply = !trusted && Math.abs(off) < 60000 && Math.abs(off - autoOffset) > 1200;
+    console.log('SYNC src=' + lyricSrc + ' off=' + Math.round(off) + ' auto=' + Math.round(autoOffset) + ' apply=' + apply + ' line=' + line);
+    if (apply) { autoOffset = off; curLine = -2; }
   }
   function showOffset() {
     var o = curOffset() / 1000, el = document.getElementById('off-val');
