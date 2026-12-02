@@ -1,13 +1,13 @@
 {
-  "versionCode": 45,
-  "versionName": "0.10.24",
-  "notes": "逐字歌词不再被自动校准带偏",
-  "sha256": "24bcc7075cf88ee7bef22fbd6f5832a55acef3d7f9bfc986343d744da7e0d823",
-  "size": 275005,
+  "versionCode": 46,
+  "versionName": "0.10.25",
+  "notes": "界面精简：去掉音量条和歌单，歌词区更大；设置里加同步诊断",
+  "sha256": "d58fd76a5199d545ad5932a16f5be4846f3f6ffd8d375e8990f710104610c35b",
+  "size": 273116,
   "apk": [
-    "https://gitee.com/Chenpi167/phonelink/raw/4131850ae243aa258c7c0f400a90e067f42481cb/dist/PhoneLink-v0.10.24.apk",
-    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/4131850ae243aa258c7c0f400a90e067f42481cb/dist/PhoneLink-v0.10.24.apk",
-    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.24/PhoneLink-v0.10.24.apk",
-    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.24/PhoneLink-v0.10.24.apk"
+    "https://gitee.com/Chenpi167/phonelink/raw/162e9f548d918945e72ca6073886283d4a266180/dist/PhoneLink-v0.10.25.apk",
+    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/162e9f548d918945e72ca6073886283d4a266180/dist/PhoneLink-v0.10.25.apk",
+    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.25/PhoneLink-v0.10.25.apk",
+    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.10.25/PhoneLink-v0.10.25.apk"
   ]
 }
