@@ -171,6 +171,7 @@
     document.getElementById('conn').addEventListener('click', function () { openSettings(true); });
     document.getElementById('gear').addEventListener('click', function () { openSettings(true); });
     document.getElementById('set-close').addEventListener('click', function () { openSettings(false); });
+    if (/settings/.test(location.search)) openSettings(true); // 电脑上截图测试用
     document.getElementById('settings').addEventListener('click', function (e) { if (e.target.id === 'settings') openSettings(false); });
     document.getElementById('set-pick').addEventListener('click', function () { openSettings(false); if (N && N.pickHost) N.pickHost(); });
     document.getElementById('set-update').addEventListener('click', function () {

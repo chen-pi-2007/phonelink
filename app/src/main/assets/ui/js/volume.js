@@ -1,5 +1,5 @@
 /* 主手机音量：状态里带 vol/volMax（新版主手机才有），副屏发 {t:'cmd', c:'vol', d:±1} 或 {v:绝对值}。
- * 界面：Apple Music 式细条（按住变粗、拖动或点按定位）；按副屏实体音量键时右侧滑出竖向胶囊。 */
+ * 界面：按副屏实体音量键时右侧滑出竖向胶囊（页面上不再放音量条）。 */
 (function () {
   var PL = window.PL;
   var $ = function (id) { return document.getElementById(id); };
@@ -10,9 +10,6 @@
   function show(v, m) {
     if (m > 0) max = m;
     vol = Math.max(0, Math.min(max, v));
-    $('volume').classList.remove('hidden');
-    $('vol-fill').style.width = pct().toFixed(1) + '%';
-    $('volume').setAttribute('aria-valuenow', Math.round(pct()));
     if (hud) paintHud();
   }
   function fromHost(m) {
@@ -65,27 +62,4 @@
     showHud();
   };
 
-  // ---------- 音量条：按住变粗，拖动/点按定位 ----------
-  document.addEventListener('DOMContentLoaded', function () {
-    var box = $('volume'), bar = $('vol-bar'), dragging = false, relax = null;
-    function at(e) {
-      var r = bar.getBoundingClientRect();
-      setAbs(Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * max));
-    }
-    function down(e) {
-      if (vol < 0) return;
-      dragging = true; clearTimeout(relax); box.classList.add('active');
-      try { bar.setPointerCapture(e.pointerId); } catch (x) {}
-      at(e);
-    }
-    function up() {
-      if (!dragging) return;
-      dragging = false;
-      relax = setTimeout(function () { box.classList.remove('active'); }, 450); // 松手后稍停再变细，能看清调到哪
-    }
-    bar.addEventListener('pointerdown', down);
-    bar.addEventListener('pointermove', function (e) { if (dragging) at(e); });
-    bar.addEventListener('pointerup', up);
-    bar.addEventListener('pointercancel', up);
-  });
 })();

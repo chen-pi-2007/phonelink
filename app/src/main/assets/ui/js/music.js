@@ -68,7 +68,7 @@
     else if (s.hasArt === false) { $('cover-img').classList.remove('show'); $('cover').classList.add('loaded'); PL.bg.setCover(null); }
 
     dur = s.duration || 0; speed = s.speed || 1; playing = !!s.playing;
-    if (playing && s.playing && baseAt) console.log("DRIFT diff=" + Math.round((s.pos || 0) - nowPos()) + " line=" + (s.line ? 1 : 0)); // 主手机进度 - 副屏推算进度（排查用）
+    if (playing && s.playing && baseAt) diag('drift', (s.pos || 0) - nowPos()); // 主手机进度 - 副屏推算进度
     basePos = s.pos || 0; baseAt = performance.now();
     $('pp').setAttribute('d', playing ? PAUSE : PLAY);
     document.body.classList.toggle('playing', playing);
@@ -209,6 +209,18 @@
   /** 自动校准：播放器（车载蓝牙歌词）刚发来新的一句时，这一句就是“现在”开始唱的；
    *  在整首歌词里找到同一句，算出偏差对齐。之后整首都跟着播放器的节奏走。 */
   var lastLive = '', LIVE_DELAY = 350, lyricSrc = '';
+  // ---------- 同步诊断（显示在设置页，不依赖系统日志）----------
+  var diagS = { drift: [], sync: [] };
+  function diag(k, v) {
+    var a = diagS[k]; a.push(Math.round(v)); if (a.length > 20) a.shift();
+    var el = document.getElementById('set-diag'); if (!el) return;
+    function fmtS(x) {
+      if (!x.length) return '暂无';
+      var t = x.slice().sort(function (p, q) { return p - q; });
+      return '中位 ' + t[t.length >> 1] + 'ms（' + t[0] + '~' + t[t.length - 1] + '，' + x.length + ' 次）';
+    }
+    el.innerHTML = '进度：' + fmtS(diagS.drift) + '<br>换句：' + fmtS(diagS.sync) + '<br>歌词来源：' + (lyricSrc || '无');
+  }
   function norm(t) { return String(t || '').replace(/[\s，。,.!?！？、'"“”‘’()（）-]/g, '').toLowerCase(); }
   /** 两边歌词文字常有细小差异（标点、个别字、多一个语气词）：完全相同，或较长一句包含较短一句，或八成字相同都算同一句 */
   function sameLine(a, b) {
@@ -240,7 +252,7 @@
     // 只校准网易云这类可能是别的版本的歌词。日志记录“播放器换句时刻 - 我们时间轴”的差，用来排查音词不同步。
     var trusted = lyricSrc === 'kugou' || lyricSrc === 'qq';
     var apply = !trusted && Math.abs(off) < 60000 && Math.abs(off - autoOffset) > 1200;
-    console.log('SYNC src=' + lyricSrc + ' off=' + Math.round(off) + ' auto=' + Math.round(autoOffset) + ' apply=' + apply + ' line=' + line);
+    diag('sync', off);
     if (apply) { autoOffset = off; curLine = -2; }
   }
   function showOffset() {

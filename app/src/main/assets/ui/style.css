@@ -403,3 +403,10 @@ body.lyric-stage #lyr-btn { color: #fff; }
 /* 歌词样式按钮：照 QQ 音乐，圆角方框里一个“词”字（之前的对话气泡容易被看成评论） */
 .tool .ci { display: inline-block; width: 24px; height: 24px; line-height: 20px; border: 1.8px solid currentColor; border-radius: 6px;
   font-size: 13px; font-weight: 600; text-align: center; box-sizing: border-box; }
+
+.diag { font-size: 14px; line-height: 1.6; color: var(--dim); padding: 4px 2px 10px; font-variant-numeric: tabular-nums; }
+
+/* 歌名行右侧的“词”按钮（切换列表 / 舞台歌词） */
+.now .tool { flex: none; margin-left: 6px; align-self: center; }
+/* 控制区是页面最下面一排：留出底部手势条的空间 */
+.page-music .controls { margin-bottom: 18px; }

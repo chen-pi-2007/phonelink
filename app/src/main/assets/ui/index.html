@@ -40,6 +40,7 @@
           <div id="title" class="title">未连接</div>
           <div id="artist" class="artist"></div>
         </div>
+        <button id="lyr-btn" class="tool" aria-label="切换歌词样式"><span class="ci">词</span></button>
       </div>
       <div id="lyrics" class="lyrics"><div id="lyrics-inner"></div></div>
       </div>
@@ -52,17 +53,6 @@
         <button data-cmd="prev" class="ctl" aria-label="上一首"><svg viewBox="0 0 24 24"><path d="M11.5 6.6v10.8L3.8 12zM20.5 6.6v10.8L12.8 12z"/></svg></button>
         <button data-cmd="toggle" class="ctl play" aria-label="播放或暂停"><svg viewBox="0 0 24 24"><path id="pp" d="M7.5 4.6v14.8L20 12z"/></svg></button>
         <button data-cmd="next" class="ctl" aria-label="下一首"><svg viewBox="0 0 24 24"><path d="M3.5 6.6v10.8l7.7-5.4zM12.5 6.6v10.8l7.7-5.4z"/></svg></button>
-      </div>
-      <!-- 主手机音量：点 −/+ 调一格，点或拖动音量条直接定位；主手机是旧版时不显示 -->
-      <div class="volume hidden" id="volume" role="slider" aria-label="主手机音量">
-        <svg class="vol-ico" viewBox="0 0 24 24"><path d="M3.5 9.2h3.2L11 5.6v12.8l-4.3-3.6H3.5z"/></svg>
-        <div class="vol-track" id="vol-bar"><i id="vol-fill"></i></div>
-        <svg class="vol-ico" viewBox="0 0 24 24"><path d="M3.5 9.2h3.2L11 5.6v12.8l-4.3-3.6H3.5z"/><path class="w" d="M14.5 9.5a3.5 3.5 0 0 1 0 5M17 7a7 7 0 0 1 0 10"/></svg>
-      </div>
-      <!-- 底部小图标（照 Apple Music / QQ 音乐）：左 歌词样式，右 歌单 -->
-      <div class="tools">
-        <button id="lyr-btn" class="tool" aria-label="切换歌词样式"><span class="ci">词</span></button>
-        <button id="lib-btn" class="tool" aria-label="歌单"><svg viewBox="0 0 24 24"><path d="M4 6.5h11M4 11.5h11M4 16.5h7"/><path d="M19 5v10.2"/><circle cx="17" cy="16.5" r="2.3"/></svg></button>
       </div>
     </section>
 
@@ -121,6 +111,8 @@
         <div class="lmode off-val" id="bd-val">0ms</div>
         <div class="lmode" id="bd-plus">加 50ms</div>
       </div>
+      <div class="theme-label">同步诊断（主手机进度 − 副屏推算；播放器换句 − 歌词时间轴）</div>
+      <div id="set-diag" class="diag">还没有数据：放歌后自动统计</div>
       <div class="row"><span>主手机</span><b id="set-host">未连接</b></div>
       <div class="row"><span>主手机版本</span><b id="set-hostver">-</b></div>
       <button id="set-hostupd" class="sheet-btn amber hidden">让主手机更新</button>
@@ -132,15 +124,6 @@
   </div>
 
   <!-- 连接界面：雷达波纹 + 手机图标 -->
-  <!-- 歌单 -->
-  <div id="lib" class="sheet">
-    <div class="sheet-card lib-card">
-      <div class="lib-head"><button id="lib-back" class="lib-back hidden" aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div id="lib-title" class="sheet-title">歌单</div></div>
-      <div id="lib-list" class="lib-list"></div>
-      <button id="lib-close" class="sheet-btn ghost">关闭</button>
-    </div>
-  </div>
-
   <div id="offline" class="offline show">
     <div class="radar">
       <i></i><i></i><i></i>
@@ -163,7 +146,6 @@
   <script src="js/gl.js"></script>
   <script src="js/music.js"></script>
   <script src="js/volume.js"></script>
-  <script src="js/library.js"></script>
   <script src="js/nav.js"></script>
   <script src="js/intro.js"></script>
   <script src="js/demo.js"></script>
