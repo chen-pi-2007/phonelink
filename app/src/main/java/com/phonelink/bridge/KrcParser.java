@@ -34,7 +34,7 @@ final class KrcParser {
         }
         inf.end();
         String s = new String(bos.toByteArray(), StandardCharsets.UTF_8);
-        return s.startsWith("﻿") ? s.substring(1) : s;
+        return s.startsWith("\uFEFF") ? s.substring(1) : s;
     }
 
     /** 解析逐字歌词；字的时间换算成整首的绝对时间。title 用于去掉开头“歌名 - 歌手”行 */

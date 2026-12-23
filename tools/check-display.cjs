@@ -1,0 +1,312 @@
+// 电脑端回归。需要本机 Chrome 和 playwright-core，直接打开本地文件，不连接设备。
+// node tools/check-display.cjs  （可设 PL_SCREENSHOTS 指定截图目录）
+const { chromium } = require('playwright-core');
+const { pathToFileURL } = require('node:url');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const url = pathToFileURL(path.join(__dirname, '../app/src/main/assets/ui/index.html')).href + '?nointro';
+const portrait = { width: 390, height: 844 };
+const landscape = { width: 844, height: 390 };
+const errors = [];
+function watch(page) {
+  page.setDefaultTimeout(5000);
+  page.on('pageerror', err => errors.push(err.message));
+  page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
+}
+async function capture(page, name) {
+  if (process.env.PL_SCREENSHOTS) {
+    await page.screenshot({ path: path.join(process.env.PL_SCREENSHOTS, name + '.png') });
+  }
+}
+
+async function demo(browser) {
+  const page = await browser.newPage({ viewport: portrait });
+  watch(page);
+  await page.goto(url);
+  await page.waitForSelector('#offline:not(.show)');
+  await page.waitForSelector('#cover-img.show');
+  await page.waitForTimeout(750);
+  await capture(page, 'live');
+  await page.click('[data-cmd=toggle]');
+  assert.equal(await page.evaluate(() => document.body.classList.contains('playing')), false);
+  await page.waitForTimeout(1000);
+  await capture(page, 'list');
+  await page.click('#lyr-btn');
+  await page.waitForTimeout(450);
+  await capture(page, 'stage');
+  await page.setViewportSize(landscape);
+  await page.waitForTimeout(300);
+  await capture(page, 'wide');
+  await page.setViewportSize(portrait);
+  await page.click('#gear');
+  await page.waitForTimeout(430);
+  await capture(page, 'appearance');
+  await page.click('[data-motion=strong]');
+  assert.equal(await page.evaluate(() => localStorage.getItem('pl-motion')), 'strong');
+  await page.click('[data-motion=normal]');
+  await page.click('[data-panel=sync]');
+  await page.click('#off-minus');
+  assert.equal(await page.textContent('#off-val'), '-0.1s');
+  await page.click('#off-val');
+  await page.click('#output-plus');
+  assert.equal(await page.textContent('#output-val'), '+50ms');
+  assert.equal(await page.textContent('#off-val'), '0.0s');
+  await page.click('#bd-plus');
+  assert.equal(await page.textContent('#bd-val'), '50ms');
+  assert.equal(await page.getAttribute('#lyr-btn', 'aria-pressed'), 'true');
+  await page.click('#bd-val');
+  await capture(page, 'settings');
+  await page.click('#set-close');
+  await page.click('#conn');
+  assert.equal(await page.isVisible('#set-update'), true);
+  await page.click('#set-update');
+  assert.match(await page.textContent('#set-update'), /演示/);
+  await page.click('#set-close');
+  await page.click('[data-cmd=next]');
+  await page.waitForFunction(() => document.querySelector('#title').textContent === '晴天以后');
+  assert.equal(await page.textContent('#output-val'), '+50ms');
+  await page.click('[data-cmd=prev]');
+  await page.waitForFunction(() => document.querySelector('#title').textContent === '夜骑' &&
+    document.querySelector('#lyrics-inner .lt')?.textContent === '风从耳边掠过');
+  await page.waitForTimeout(600);
+  assert.ok(await page.locator('#lyrics-inner .ly').count() > 1);
+  const chip = label => page.locator('#sources .chip', { hasText: label });
+  await chip('番茄畅听').click();
+  await page.waitForFunction(() => document.querySelector('#title').textContent.includes('雨夜来客'));
+  assert.equal(await chip('番茄畅听').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('#sources .on').count(), 1);
+  await chip('QQ音乐').click();
+  await page.waitForFunction(() => document.querySelector('#title').textContent === '夜骑');
+  assert.ok(await page.locator('#lyrics-inner .ly').count() > 1);
+  await chip('自动').click();
+  assert.equal(await chip('自动').getAttribute('aria-pressed'), 'true');
+  console.log('演示模式：播放暂停、歌词样式、微调、律动设置、下一首和上一首通过');
+  await page.close();
+}
+
+async function simulated(browser) {
+  const page = await browser.newPage({ viewport: portrait });
+  watch(page);
+  await page.addInitScript(() => {
+    window.commands = [];
+    window.PLNative = { send: json => commands.push(JSON.parse(json)), elapsedMs: () => 100000,
+      version: () => '0.11.0', checkUpdate: () => { window.checkedOffline = true; } };
+    window.draws = { flow: 0, gl: 0 };
+    const drawImage = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function (...args) {
+      if (this.canvas.id === 'bg') draws.flow++;
+      return drawImage.apply(this, args);
+    };
+  });
+  await page.goto(url);
+  const send = (...msgs) => page.evaluate(data => data.forEach(m => PL.onMessage(m)), msgs);
+  const state = { t: 'state', pkg: 'qq', artist: '乐队', title: '试唱', duration: 60000,
+    pos: 0, speed: 1, playing: false, hasArt: false, vol: 9, volMax: 150, clockRtt: 60, ver: '0.11.0' };
+  const first = { t: 1000, d: 3000, text: 'iiii WWW 风', tr: '停顿与拖音',
+    words: [{ t: 1000, d: 120, w: 'iiii ' }, { t: 1500, d: 1600, w: 'WWW ' }, { t: 3100, d: 900, w: '风' }] };
+  const long = '这段很长的测试文字应该自然折行并且按正确的顺序高亮';
+  const lyrics = { t: 'lyrics', key: '试唱|乐队', src: 'kugou', lines: [first,
+    { t: 4000, d: long.length * 200, text: long, words: Array.from(long, (w, i) => ({ t: 4000 + i * 200, d: 200, w })) },
+    { t: 16000, d: 2000, text: '间奏后的下一句' }] };
+  await send({ t: 'conn', up: true }, state, lyrics);
+  await page.waitForSelector('#offline:not(.show)');
+  await page.click('#lyr-btn');
+  assert.equal(await page.textContent('.ly.next .tr'), first.tr);
+  const centerError = () => page.evaluate(() => {
+    const center = el => el.getBoundingClientRect().y + el.getBoundingClientRect().height / 2;
+    return Math.abs(center(document.querySelector('#lyrics')) -
+      center(document.querySelector('#lyrics-inner .cur') || document.querySelector('#lyrics-inner .next')));
+  });
+  await page.waitForTimeout(450);
+  assert.ok(await centerError() < 2);
+  await send({ ...state, pos: 1300 });
+  assert.deepEqual(await page.locator('.cur .lt span').evaluateAll(nodes => nodes.map(n => n.className)),
+    ['sung', 'waiting', 'waiting']);
+  await send({ ...state, pos: 2300 });
+  assert.equal(await page.locator('.singing').evaluate(n => n.style.getPropertyValue('--fill')), '50%');
+  await page.click('#gear');
+  await page.click('[data-panel=sync]');
+  await page.click('#output-plus');
+  assert.equal(await page.locator('.singing').evaluate(n => n.style.getPropertyValue('--fill')), '46.9%');
+  await page.click('#off-plus');
+  assert.equal(await page.locator('.singing').evaluate(n => n.style.getPropertyValue('--fill')), '40.6%');
+  await page.click('#off-val');
+  await page.click('#output-val');
+  await page.click('#set-close');
+  assert.equal(await page.locator('.singing').evaluate(n => n.style.getPropertyValue('--fill')), '50%');
+  await send({ ...state, pos: 7300 });
+  await page.waitForTimeout(650);
+  assert.equal(await page.locator('.cur .sung').count(), 16);
+  assert.equal(await page.textContent('.cur .singing'), long[16]);
+  assert.ok(await page.locator('.cur .lt').evaluate(n => n.getClientRects().length > 1));
+  await capture(page, 'wrap');
+  await page.setViewportSize(landscape);
+  await page.waitForTimeout(250);
+  assert.ok(await centerError() < 2);
+  assert.ok((await page.locator('#lyrics').boundingBox()).height >= 250);
+  await send({ ...state, pos: 12000 });
+  assert.equal(await page.locator('.ly-dots i').count(), 3);
+  await send({ ...state, pos: 3000, playing: true, localAt: 99800 });
+  assert.equal(await page.textContent('.cur .singing'), '风');
+  await page.waitForFunction(() => document.querySelector('#t-pos').textContent === '0:04');
+  await page.click('[data-cmd=toggle]');
+  const paused = await page.textContent('#t-pos');
+  assert.equal(paused, '0:04');
+  await page.waitForTimeout(350);
+  assert.equal(await page.textContent('#t-pos'), paused);
+  await page.click('#bar', { position: { x: (await page.locator('#bar').boundingBox()).width / 2, y: 2 } });
+  assert.ok(Math.abs(await page.evaluate(() => commands.at(-1).v) - 30000) < 100);
+  assert.equal(await page.textContent('.cur .lt'), '间奏后的下一句');
+  console.log('模拟时标：前奏、停顿、半词、折行、横屏、间奏、消息补偿、暂停、跳转通过');
+
+  const book = { ...state, title: '第一章', pkg: 'book', app: '番茄畅听', album: '有声书' };
+  await send(book, lyrics);
+  assert.equal(await page.textContent('#lyrics-inner'), '有声书');
+  await send({ ...state, line: '实时第一句' }, { t: 'lyrics', key: lyrics.key, lines: [] });
+  assert.equal(await page.textContent('.ly.live'), '实时第一句');
+  await send(lyrics, { ...state, pos: 2300 });
+  assert.equal(await page.locator('#lyrics-inner .ly').count(), 3);
+  assert.match(await page.textContent('#set-diag'), /有逐字时间.*60 ms/);
+  // 两个播放器的歌名、歌手、时长恰好相同，旧来源的歌词也要及时清空。
+  await send({ ...state, pkg: 'other', pos: 2300, line: '新来源实时歌词' }, { ...lyrics, pkg: 'qq' });
+  assert.equal(await page.textContent('#lyrics-inner'), '新来源实时歌词');
+  await send(state, { ...lyrics, pkg: 'qq' });
+  assert.equal(await page.locator('#lyrics-inner .ly').count(), 3);
+  await send({ ...state, duration: 85000 }, { ...lyrics, duration: 60000 }, { ...lyrics, pkg: 'old' });
+  assert.equal(await page.locator('#lyrics-inner .ly.empty').count(), 1);
+  await send({ t: 'state', none: true }, lyrics);
+  assert.equal(await page.textContent('#t-pos'), '0:00');
+  assert.equal(await page.textContent('#set-diag'), '等待播放');
+  assert.equal(await page.locator('.player').count(), 1);
+  await send(state, { t: 'lyrics', key: lyrics.key, src: 'qq', lrc: '[00:00]只有逐行时间' });
+  assert.equal(await page.textContent('.cur .lt'), '只有逐行时间');
+  assert.equal(await page.locator('.cur .lt span').count(), 0);
+  assert.match(await page.textContent('#set-diag'), /仅逐行/);
+  await page.evaluate(() => PL.volKey(1));
+  assert.equal(await page.locator('.vol-hud i').evaluate(n => n.style.height), '6.7%');
+  await page.evaluate(() => PL.volKey(-1));
+  assert.equal(await page.locator('.vol-hud i').evaluate(n => n.style.height), '0%');
+  console.log('切换来源、迟到消息、实时单句、无播放器、逐行降级及音量档位通过');
+  await page.setViewportSize(portrait);
+  await page.evaluate(() => {
+    const render = PL.gl.render;
+    PL.gl.render = now => { draws.gl++; render(now); };
+  });
+  await page.click('#gear');
+  await page.click('[data-motion=off]');
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => commands.filter(c => c.c === 'spectrum').at(-1).enabled), false);
+  await page.click('[data-motion=soft]');
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => commands.filter(c => c.c === 'spectrum').at(-1).enabled), true);
+  await page.click('[data-motion=normal]');
+  for (const theme of ['mono', 'vinyl', 'halo', 'planet', 'tunnel', 'galaxy', 'dust', 'rain', 'nebula', 'flow']) {
+    await page.click('[data-t="' + theme + '"]');
+    await page.waitForTimeout(140);
+    assert.equal(await page.evaluate(() => PL.theme), theme);
+    if (theme === 'mono') {
+      assert.equal(await page.evaluate(() => commands.filter(c => c.c === 'spectrum').at(-1).enabled), false);
+      assert.ok(await page.isDisabled('[data-motion=strong]'));
+    }
+  }
+  for (const [theme, key] of [['flow', 'flow'], ['nebula', 'gl']]) {
+    await page.click('[data-t="' + theme + '"]');
+    await send({ ...state, playing: true });
+    const count = () => page.evaluate(k => draws[k], key);
+    const before = await count();
+    await page.waitForTimeout(450);
+    assert.ok(await count() > before);
+    await send(state);
+    await page.waitForTimeout(1000);
+    const stopped = await count();
+    await page.waitForTimeout(650);
+    assert.equal(await count(), stopped);
+    console.log(theme + ' 播放时绘制，暂停稳定后 650ms 新增绘制 0 次');
+  }
+  assert.ok(await page.evaluate(() => draws.gl >= 3));
+  await page.click('#set-close');
+  await send({ ...state, playing: true }, { t: 'beat', b: [.7,.6,.4,.2,.08,.1,.2,.1], onset: true });
+  await page.waitForFunction(() => PL.bg.state.punch > .1);
+  assert.ok(await page.evaluate(() => {
+    const cv = document.getElementById('spectrum');
+    return cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data.some(v => v > 0);
+  }));
+  await send({ t: 'nav', title: '280米 左转', text: '进入 建设南路', turn: 'left', app: '高德地图', sub: '剩余 5.2 公里' });
+  await page.click('#nav-pill');
+  assert.equal(await page.evaluate(() => PL.getPage()), 1);
+  await page.waitForTimeout(500);
+  await capture(page, 'navigation');
+  await page.setViewportSize(landscape);
+  await page.waitForTimeout(300);
+  await capture(page, 'navigation-wide');
+  await send({ t: 'nav', end: true });
+  await send({ ...state, ver: '0.10.25' });
+  assert.equal(await page.locator('#conn.needupd').count(), 1);
+  await page.click('#conn');
+  await page.click('#set-hostupd');
+  assert.equal(await page.evaluate(() => commands.at(-1).c), 'update');
+  await page.click('#set-close');
+  await send({ t: 'conn', up: false }, { t: 'conn', up: true }, { t: 'conn', up: false });
+  await page.waitForTimeout(800);
+  assert.equal(await page.locator('#offline.show').count(), 1);
+  assert.equal(await page.locator('#conn.needupd').count(), 0);
+  await send({ t: 'selfUpdate', ver: '0.11.1' });
+  await page.click('#gear');
+  assert.ok(await page.isHidden('#set-hostupd'));
+  await page.click('#set-update');
+  assert.ok(await page.evaluate(() => checkedOffline));
+  await send({ t: 'updStatus', text: '已是最新版本' });
+  assert.equal(await page.textContent('#set-update'), '已是最新版本');
+  await page.click('#set-close');
+  const count = await page.evaluate(() => commands.length);
+  await page.evaluate(() => PL.volKey(1));
+  assert.equal(await page.evaluate(() => commands.length), count);
+  console.log('快速断开重连后再次断开：离线状态保留，未向新设备发送旧音量命令');
+  await page.close();
+}
+
+async function source(browser) {
+  const page = await browser.newPage({ viewport: portrait });
+  watch(page);
+  await page.addInitScript(() => {
+    window.mock = { listener: true, svc: '已连接 副屏', display: '车把副屏', bt: true, battery: true, beat: true,
+      nowTitle: '夜骑', nowArtist: '演示乐队', nowApp: 'QQ音乐', ver: '0.11.0', model: '模拟设备', android: 11 };
+    window.PLNative = {
+      status: () => JSON.stringify(mock), setHide: v => { mock.hide = v; },
+      updateClick: () => PLS.onUpdate('已是最新版', 'v0.11.0', false)
+    };
+  });
+  await page.goto(pathToFileURL(path.join(__dirname, '../app/src/main/assets/ui/source.html')).href);
+  assert.match(await page.textContent('#st-title'), /已连接/);
+  await capture(page, 'source');
+  await page.click('#open-settings');
+  await page.click('#upd');
+  assert.equal(await page.textContent('#upd-k'), '已是最新版');
+  await page.click('#hide');
+  assert.equal(await page.evaluate(() => mock.hide), true);
+  await capture(page, 'source-settings');
+  await page.click('#hide');
+  assert.equal(await page.evaluate(() => mock.hide), false);
+  await page.click('#close-settings');
+  await page.evaluate(() => Object.assign(mock, {svc:'待机中', nowTitle:''}));
+  await page.waitForSelector('body:not(.online)');
+  assert.equal(await page.isVisible('#track'), false);
+  assert.match(await page.textContent('#st-title'), /待机/);
+  await page.evaluate(() => { mock.listener = false; });
+  await page.click('#issue.show');
+  await page.waitForSelector('body.in-settings');
+  console.log('主手机模拟：已连接、待机、权限入口、更新和隐藏最近任务通过');
+  await page.close();
+}
+
+(async () => {
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    await demo(browser);
+    await simulated(browser);
+    await source(browser);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+})().catch(e => { console.error(e, errors); process.exitCode = 1; });

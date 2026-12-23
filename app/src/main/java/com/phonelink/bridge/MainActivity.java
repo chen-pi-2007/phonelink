@@ -3,10 +3,6 @@ package com.phonelink.bridge;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
-import android.view.Gravity;
-import android.widget.Button;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 
 public class MainActivity extends Activity {
     @Override
@@ -17,30 +13,9 @@ public class MainActivity extends Activity {
         if ("display".equals(mode)) { go(DisplayActivity.class); return; }
         if ("source".equals(mode)) { go(SourceActivity.class); return; }
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER);
-        root.setPadding(48, 48, 48, 48);
-
-        TextView t = new TextView(this);
-        t.setText("这台手机是？");
-        t.setTextSize(26);
-        t.setGravity(Gravity.CENTER);
-        root.addView(t);
-
-        Button src = new Button(this);
-        src.setText("主手机（在放歌 / 听书）");
-        src.setTextSize(20);
-        src.setOnClickListener(v -> { save("source"); go(SourceActivity.class); });
-        root.addView(src);
-
-        Button dsp = new Button(this);
-        dsp.setText("副屏（装在车把上）");
-        dsp.setTextSize(20);
-        dsp.setOnClickListener(v -> { save("display"); go(DisplayActivity.class); });
-        root.addView(dsp);
-
-        setContentView(root);
+        setContentView(R.layout.choose_role);
+        findViewById(R.id.role_source).setOnClickListener(v -> { save("source"); go(SourceActivity.class); });
+        findViewById(R.id.role_display).setOnClickListener(v -> { save("display"); go(DisplayActivity.class); });
     }
 
     private void save(String m) { Proto.prefs(this).edit().putString(Proto.KEY_MODE, m).apply(); }

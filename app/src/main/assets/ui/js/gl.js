@@ -1,17 +1,17 @@
 /* 3D 主题（Three.js / WebGL1）：封面星尘、星云隧道、雨夜霓虹。
- * 省电约束：1 倍分辨率渲染、30 帧上限、暂停播放时 10 帧、约 8000 个粒子、叠加混合代替后期泛光、页面不可见时停止。
+ * 省电约束：1 倍分辨率渲染、30 帧上限、暂停后停帧、约 8000 个粒子、叠加混合代替后期泛光。
  * 节拍：读取 bg.js 的镜头冲击值 PL.bg.state.punch（同一套节拍事件），驱动粒子与相机。 */
 (function () {
   var PL = window.PL;
   var GL_THEMES = { dust: 1, nebula: 1, rain: 1 };
-  var renderer, scene, camera, cv, points, mat, mode = null, lastFrame = 0, t0 = performance.now();
+  var renderer, scene, camera, cv, points, mat, mode = null, lastFrame = 0, elapsed = 0;
   var coverImg = null, palette = [[0.5, 0.6, 1], [0.8, 0.5, 1], [0.4, 0.9, 1]];
   var N = 8000;
 
   // 每个粒子共用的着色器：位置在顶点着色器里按主题计算，只上传一次几何数据
   var VERT = [
     'attribute vec3 aSeed; attribute vec3 aColor;',
-    'uniform float uTime; uniform float uBeat; uniform float uMode; uniform float uSize;',
+    'uniform float uTime; uniform float uTravel; uniform float uBeat; uniform float uMode; uniform float uSize;',
     'varying vec3 vColor; varying float vAlpha;',
     'void main() {',
     '  vec3 p = position;',
@@ -20,12 +20,12 @@
     '    p.z += sin(p.x * 3.0 + t * 0.9) * 0.05 + cos(p.y * 2.6 + t * 0.7) * 0.05;',
     '    p += normalize(vec3(p.xy, 0.6) + aSeed * 0.4) * uBeat * (0.25 + aSeed.z * 0.5);',
     '  } else if (uMode < 1.5) {',                // 星云隧道：粒子在圆柱面上迎面飞来
-    '    float z = mod(p.z + t * (0.6 + uBeat * 2.4), 12.0) - 10.0;',
+    '    float z = mod(p.z + uTravel, 12.0) - 10.0;',
     '    float r = 1.1 + aSeed.x * 1.6 + sin(z * 0.6 + t) * 0.15;',
     '    float a = p.x + z * 0.12 + t * 0.05;',
     '    p = vec3(cos(a) * r, sin(a) * r * 0.85, z);',
     '  } else {',                                 // 雨夜霓虹：雨丝下落，节拍时加速
-    '    p.y = mod(p.y - t * (1.6 + aSeed.x * 1.2) * (1.0 + uBeat * 0.8), 6.0) - 3.0;',
+    '    p.y = mod(p.y - uTravel * (1.6 + aSeed.x * 1.2), 6.0) - 3.0;',
     '  }',
     '  vec4 mv = modelViewMatrix * vec4(p, 1.0);',
     '  gl_Position = projectionMatrix * mv;',
@@ -43,7 +43,7 @@
     '  if (uRain > 0.5) c.x *= 4.0;',               // 雨丝：竖向拉长
     '  float d = length(c);',
     '  if (d > 0.5) discard;',
-    '  float glow = smoothstep(0.5, 0.0, d);',
+    '  float glow = 1.0 - smoothstep(0.0, 0.5, d);',
     '  gl_FragColor = vec4(vColor * (0.6 + glow), glow * glow * vAlpha);',
     '}'
   ].join('\n');
@@ -65,9 +65,8 @@
     });
     mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: { uTime: { value: 0 }, uBeat: { value: 0 }, uMode: { value: 0 }, uSize: { value: 9 }, uRain: { value: 0 } }
+      uniforms: { uTime: { value: 0 }, uTravel: { value: 0 }, uBeat: { value: 0 }, uMode: { value: 0 }, uSize: { value: 9 }, uRain: { value: 0 } }
     });
-    requestAnimationFrame(frame);
     return true;
   }
 
@@ -116,21 +115,22 @@
   }
 
   function frame(now) {
-    var playing = document.body.classList.contains('playing');
-    // 播放 30 帧、暂停 10 帧、非 3D 主题或后台时 1 次/秒检查一下
-    setTimeout(function () { requestAnimationFrame(frame); }, !mode || document.hidden ? 1000 : playing ? 33 : 100);
     if (!mode || document.hidden) return;
+    var dt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0;
     lastFrame = now;
     var st = (PL.bg && PL.bg.state) || { punch: 0, glow: 0 };
-    var beat = Math.min(1, st.punch * 1.2 + st.glow * 0.3);
-    var t = (now - t0) / 1000;
+    var beat = Math.min(1, st.punch * .8 + st.glow * .25 + st.spark * .25);
+    // 累加每帧位移。用总播放时间乘当前速度会把整段历史位移随每次鼓点重新计算，导致粒子倒跳。
+    elapsed += dt;
+    var t = elapsed;
+    mat.uniforms.uTravel.value += dt * (mode === 'nebula' ? 0.6 + beat * 2.4 : 1 + beat * 0.8);
     mat.uniforms.uTime.value = t;
     mat.uniforms.uBeat.value = beat;
     // 相机：慢速环绕漂移 + 节拍推近（与 2D 主题同一套节拍事件）
     var base = mode === 'nebula' ? 0.6 : 4;
     camera.position.x = Math.sin(t * 0.08) * (mode === 'dust' ? 0.9 : 0.3);
     camera.position.y = Math.sin(t * 0.06 + 1) * (mode === 'dust' ? 0.5 : 0.2);
-    camera.position.z = base - st.punch * (mode === 'dust' ? 0.6 : 0.3);
+    camera.position.z = base - st.punch * (mode === 'dust' ? 0.38 : 0.15);
     camera.lookAt(0, 0, mode === 'nebula' ? -5 : 0);
     if (mode === 'rain') camera.rotation.z = Math.sin(t * 0.05) * 0.03;
     renderer.render(scene, camera);
@@ -141,10 +141,11 @@
     document.body.classList.toggle('gl-on', on);
     if (!on) { mode = null; return; }
     if (!init()) { PL.setTheme('flow'); return; } // 不支持 WebGL 时退回 2D
-    if (mode !== theme) { mode = theme; build(theme); }
+    if (mode !== theme) { mode = theme; lastFrame = 0; mat.uniforms.uTravel.value = 0; build(theme); }
   }
 
   PL.gl = {
+    render: frame,
     isGl: function (t) { return !!GL_THEMES[t]; },
     setCover: function (img, pal) {
       coverImg = img;

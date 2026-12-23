@@ -35,20 +35,32 @@
 
   function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
 
-  /** 当前行唱到哪里了（0..1）。有逐字时间按字数比例算，否则按行时长线性算。 */
-  function wordProgress(line, ms) {
-    var w = line.words;
-    // 只有逐行时间：不知道每个字什么时候唱，不做假的匀速扫亮，整句直接亮起
-    if (!w || !w.length) return ms >= line.t ? 1 : 0;
-    // 逐字：每个字按自己的开始时间和时长扫，按文字长度加权（英文单词比单个汉字宽）
-    var done = 0, total = 0;
-    for (var i = 0; i < w.length; i++) {
-      var len = Math.max(1, String(w[i].w || '').trim().length);
-      total += len;
-      if (ms >= w[i].t + w[i].d) done += len;
-      else if (ms > w[i].t) done += len * (ms - w[i].t) / Math.max(1, w[i].d);
+  // 只在时间标签与原文一致时拆词。保留词间空格，前后空白与 KRC 的整句 trim 对齐。
+  function timedWords(line) {
+    var words = line.words;
+    if (!Array.isArray(words) || words.length < 2) return null;
+    var text = '', varied = false;
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      if (!w || typeof w.w !== 'string' || !Number.isFinite(w.t) ||
+          !Number.isFinite(w.d) || w.d < 0 || (i && w.t < words[i - 1].t)) return null;
+      if (w.t > words[0].t) varied = true;
+      text += w.w;
     }
-    return clamp01(done / total);
+    return varied && text.trim() === line.text.trim() ? words : null;
+  }
+
+  // 每个词单独画，百分比相对它自己排版后的宽度。停顿时后一个字保持未唱状态。
+  function wordProgress(word, ms) {
+    if (ms < word.t) return 0;
+    return word.d > 0 ? clamp01((ms - word.t) / word.d) : 1;
+  }
+
+  // 换句消息可能重复或延迟，至少三次相近的观测才允许移动非原曲时间轴。
+  function stableOffset(samples) {
+    if (samples.length < 3) return null;
+    var a = samples.slice(-3).sort(function (x, y) { return x - y; });
+    return a[2] - a[0] <= 350 && Math.abs(a[1]) <= 8000 ? Math.round(a[1]) : null;
   }
 
   /** 把翻译歌词（同样是 LRC）按时间挂到原歌词每一行的 tr 上；“//” 是 QQ 的空翻译占位，跳过 */
@@ -63,7 +75,8 @@
     return lines;
   }
 
-  var api = { parseLrc: parseLrc, indexAt: indexAt, wordProgress: wordProgress, attachTrans: attachTrans };
+  var api = { parseLrc: parseLrc, indexAt: indexAt, timedWords: timedWords, wordProgress: wordProgress,
+    stableOffset: stableOffset, attachTrans: attachTrans };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else (window.PL = window.PL || {}).lyrics = api;
 })();

@@ -3,7 +3,7 @@
 (function () {
   var PL = window.PL;
   var $ = function (id) { return document.getElementById(id); };
-  var vol = -1, max = 15, holdUntil = 0, sendTimer = null, pendingV = null;
+  var vol = -1, max = 15, holdUntil = 0;
   var SPK = 'M3.5 9.2h3.2L11 5.6v12.8l-4.3-3.6H3.5z';
 
   function pct() { return max > 0 ? vol / max * 100 : 0; }
@@ -18,6 +18,9 @@
     show(m.vol, m.volMax);
   }
   PL.on('state', fromHost);
+  PL.on('conn', function (m) {
+    if (!m.up) { vol = -1; holdUntil = 0; if (hud) hud.classList.remove('show'); }
+  });
   PL.on('vol', function (m) { holdUntil = 0; show(m.vol, m.volMax); });
 
   /** 加减一档：和主手机同样的算法，落在整档上（9 → 10 → 20，69 → 60），不会先跳一下再弹回 */
@@ -28,18 +31,6 @@
     show(d > 0 ? (Math.floor(vol / st) + 1) * st : (Math.ceil(vol / st) - 1) * st, max);
     PL.send({ t: 'cmd', c: 'vol', d: d });
   }
-  /** 拖动：最多每 150ms 发一次绝对值 */
-  function setAbs(v) {
-    holdUntil = performance.now() + 1500;
-    show(v, max);
-    pendingV = vol;
-    if (sendTimer) return;
-    sendTimer = setTimeout(function () {
-      sendTimer = null;
-      PL.send({ t: 'cmd', c: 'vol', v: pendingV });
-    }, 150);
-  }
-
   // ---------- 实体音量键：右侧竖向胶囊 ----------
   var hud = null, hudTimer = null;
   function paintHud() {

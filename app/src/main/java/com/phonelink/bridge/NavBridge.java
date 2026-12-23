@@ -71,11 +71,9 @@ final class NavBridge {
             @Override public void onReceive(Context c, Intent i) { onAmapBroadcast(i); }
         };
         IntentFilter f = new IntentFilter(AMAP_ACTION);
-        if (Build.VERSION.SDK_INT >= 33) {
-            ctx.registerReceiver(amapReceiver, f, Context.RECEIVER_EXPORTED);
-        } else {
-            ctx.registerReceiver(amapReceiver, f);
-        }
+        // 高德从本应用外发送导航广播。带 flags 的重载从最低支持的 API 26 即可使用。
+        int flags = Build.VERSION.SDK_INT >= 33 ? Context.RECEIVER_EXPORTED : 0;
+        ctx.registerReceiver(amapReceiver, f, flags);
     }
 
     void stop() {

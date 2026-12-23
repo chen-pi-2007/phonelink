@@ -20,11 +20,22 @@ final class LyricsMatch {
         return m.find() ? m.group(1).trim() : title.trim();
     }
 
-    /** 时长比对：相差 2.5 秒内多半是同一版本 +30；相差 8 秒以上是别的版本（Live/清唱/剪辑），直接淘汰；任一未知不影响 */
+    /** 同名、同歌手也可能有多个录音版本。播放源和时长仅用于内部缓存，不改变旧版副屏认识的 key。 */
+    static String cacheKey(String pkg, String song, long duration) {
+        return (pkg == null ? "" : pkg) + "|" + Math.max(0, duration) + "|" + song;
+    }
+
+    /** 播放器开始时可能还没填时长；已知时长的小幅抖动不触发重搜。 */
+    static boolean changedDuration(long previous, long current) {
+        return current > 0 && (previous <= 0 || Math.abs(current - previous) >= 1000);
+    }
+
+    /** 2.5 秒内优先最接近的版本；相差 8 秒以上淘汰；任一未知不影响。 */
     static int durationBonus(long myDurMs, long candDurMs) {
         if (myDurMs <= 0 || candDurMs <= 0) return 0;
         long diff = Math.abs(myDurMs - candDurMs);
-        if (diff <= 2500) return 30;
+        // 保留同版本原有的 30 分，额外给误差不足 1 秒的候选 1～5 分，低于歌手匹配权重。
+        if (diff <= 2500) return 30 + Math.max(0, 5 - (int) (diff / 200));
         if (diff >= 8000) return -1000; // 时间轴必然对不上，宁可不显示
         return 0;
     }

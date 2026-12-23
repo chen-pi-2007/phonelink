@@ -5,38 +5,51 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>手机副屏</title>
 <style>
-  /* 克制的系统设置风：纯黑底、靠字号分层、只有一个强调色。兼容旧内核（不用 inset / gap / aspect-ratio） */
-  :root { --fg: #f2f2f2; --dim: #8a8a8e; --line: #1f1f22; --accent: #5ac8fa; --warn: #ffb340; --ok: #34c759; --ease: cubic-bezier(.2,.8,.2,1); }
+  :root { --fg: #f6fbff; --dim: #a8bacb; --line: rgba(206,234,255,.12); --accent: #74f1d5; --warn: #ffc66b; --ok: #74f1d5; --ease: cubic-bezier(.2,.8,.2,1); }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-  html, body { height: 100%; background: #000; color: var(--fg); overflow: hidden;
+  html, body { height: 100%; background: #080e19; color: var(--fg); overflow: hidden;
     font-family: "PingFang SC","MiSans","Noto Sans SC",system-ui,sans-serif; }
   button, *:focus { outline: none; }
   .view { position: absolute; top: 0; left: 0; right: 0; bottom: 0; overflow-y: auto; padding: max(14px, env(safe-area-inset-top)) 22px 40px;
-    background: #000; transition: transform .38s var(--ease); }
+    background: #0c1420; transition: transform .38s var(--ease); }
 
   /* ---------- 首页 ---------- */
-  .bar { display: flex; align-items: center; justify-content: space-between; height: 44px; }
-  .brand { font-size: 15px; color: var(--dim); letter-spacing: .5px; }
-  .gear { width: 40px; height: 40px; margin-right: -8px; display: flex; align-items: center; justify-content: center; }
+  #home { background: radial-gradient(ellipse at 68% 33%, #153344 0%, transparent 49%),
+    radial-gradient(ellipse at 0 25%,#24234a,transparent 65%),#080f1c; }
+  .bar { display: flex; align-items: center; justify-content: space-between; height: 48px; }
+  .brand { display: flex; align-items: center; font-size: 16px; font-weight: 600; letter-spacing: .5px; }
+  .brand svg { width: 24px; height: 24px; fill: none; stroke: var(--accent); stroke-linecap: round; stroke-width: 2.4; margin-right: 9px; }
+  .gear { width: 44px; height: 44px; border: 1px solid var(--line); background: rgba(7,15,28,.32);
+    border-radius: 50%; display: flex; align-items: center; justify-content: center; }
   .gear svg { width: 22px; height: 22px; stroke: var(--fg); fill: none; stroke-width: 1.8; }
-
-  .status { margin-top: 48px; }
-  .status h1 { font-size: 44px; font-weight: 700; letter-spacing: -.5px; line-height: 1.1; }
-  .status h1 i { display: inline-block; width: 12px; height: 12px; border-radius: 6px; margin: 0 0 8px 12px; vertical-align: middle; background: var(--dim); }
-  .status p { font-size: 17px; color: var(--dim); margin-top: 10px; line-height: 1.5; }
-  .issue { display: none; margin-top: 18px; font-size: 16px; color: var(--warn); }
+  .status { text-align: center; margin-top: min(6vh,52px); }
+  .status h1 { font-size: 38px; font-weight: 700; line-height: 1.2; }
+  .status h1 i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 0 6px 12px; vertical-align: middle; background: var(--dim); }
+  .status p { font-size: 17px; color: var(--dim); margin-top: 8px; line-height: 1.55; overflow-wrap: anywhere; }
+  .link-art { width: 100%; max-width: 420px; height: min(27vh,230px); display: block; margin: 0 auto 18px; }
+  .link-art .signal { opacity: .19; }
+  .online .signal { opacity: 1; }
+  .issue { display: none; margin: 22px 0 0; padding: 14px; background: rgba(255,190,90,.09);
+    border-radius: 16px; font-size: 15px; color: var(--warn); }
   .issue.show { display: block; }
   .issue b { font-weight: 600; }
-
-  .now { margin-top: 56px; padding-top: 22px; border-top: 1px solid var(--line); }
-  .label { font-size: 13px; color: var(--dim); letter-spacing: 1px; }
+  .now { max-width: 540px; margin: min(7vh,62px) auto 0; padding: 20px; border: 1px solid var(--line);
+    border-radius: 22px; background: linear-gradient(120deg,rgba(130,175,225,.1),rgba(181,161,255,.04)); }
+  .label { font-size: 14px; color: var(--dim); letter-spacing: .6px; }
   .track { display: flex; align-items: center; margin-top: 14px; }
-  .art { flex: none; width: 64px; height: 64px; border-radius: 10px; background: #161618 center/cover no-repeat; margin-right: 16px; }
+  .art { flex: none; width: 68px; height: 68px; border-radius: 13px; background: #192b3e center/cover no-repeat; margin-right: 16px; }
+  .art.empty-art::before { content: '♫'; font-size: 30px; color: var(--accent); display: block; text-align: center; line-height: 68px; }
   .track .t { min-width: 0; }
-  .track b { display: block; font-size: 19px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .track span { display: block; font-size: 14px; color: var(--dim); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .empty { margin-top: 14px; font-size: 16px; color: var(--dim); }
-  .foot { position: fixed; left: 22px; right: 22px; bottom: max(18px, env(safe-area-inset-bottom)); font-size: 13px; color: #555; }
+  .track b { display: block; font-size: 21px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .track span { display: block; font-size: 15px; color: var(--dim); margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .empty { margin-top: 12px; font-size: 17px; color: var(--fg); }
+  .foot { margin-top: 28px; text-align: center; font-size: 14px; line-height: 1.6; color: var(--dim); }
+  @media (max-height: 570px) {
+    .link-art { height: 23vh; margin: 0 auto 8px; }
+    .status { margin-top: 12px; }
+    .status h1 { font-size: 28px; }
+    .now { margin-top: 20px; }
+  }
 
   /* ---------- 设置页（从右侧滑入） ---------- */
   #settings { transform: translateX(100%); }
@@ -46,7 +59,7 @@
   .back svg { width: 22px; height: 22px; stroke: var(--accent); fill: none; stroke-width: 2; margin-left: -6px; }
   .title { font-size: 32px; font-weight: 700; margin: 8px 0 6px; }
   .group { font-size: 13px; color: var(--dim); letter-spacing: 1px; margin: 30px 0 4px; }
-  .row { display: flex; align-items: center; min-height: 56px; border-bottom: 1px solid var(--line); }
+  .row { display: flex; align-items: center; min-height: 62px; border-bottom: 1px solid var(--line); }
   .row:active { opacity: .6; }
   .row .k { flex: 1; font-size: 17px; }
   .row .k small { display: block; font-size: 13px; color: var(--dim); margin-top: 2px; }
@@ -59,7 +72,7 @@
   .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 12px; background: #fff; transition: transform .28s var(--ease); }
   .sw.on { background: var(--ok); }
   .sw.on::after { transform: translateX(18px); }
-  .meta { font-size: 13px; color: #555; margin-top: 28px; line-height: 1.7; }
+  .meta { font-size: 13px; color: var(--dim); margin-top: 28px; line-height: 1.7; }
   .toast { position: fixed; left: 50%; bottom: 60px; transform: translate(-50%, 20px); opacity: 0; padding: 11px 18px; border-radius: 12px;
     background: #2c2c2e; font-size: 15px; transition: opacity .25s, transform .3s var(--ease); pointer-events: none; z-index: 9; }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -69,20 +82,52 @@
   <!-- 首页：只说清楚现在的状况 + 正在同步的内容 -->
   <div class="view" id="home">
     <div class="bar">
-      <span class="brand">手机副屏 · 主手机</span>
-      <div class="gear" id="open-settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></div>
+      <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-9v14m5-17v20m5-16v12m4-9v6"/></svg>手机副屏 · 主手机</span>
+      <button class="gear" id="open-settings" aria-label="打开设置"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
 
     <div class="status">
+      <svg class="link-art" viewBox="0 0 340 200" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="line" x1="0" x2="1"><stop stop-color="#74f1d5"/><stop offset="1" stop-color="#a8a1ff"/></linearGradient>
+          <linearGradient id="screen" x2=".8" y2="1"><stop stop-color="#235065"/><stop offset="1" stop-color="#10162b"/></linearGradient>
+          <linearGradient id="art-color" x2=".3" y2="1"><stop stop-color="#80efde"/><stop offset="1" stop-color="#7776e6"/></linearGradient>
+        </defs>
+        <g stroke="url(#line)" opacity=".17">
+          <ellipse cx="170" cy="100" rx="165" ry="50" transform="rotate(-12 170 100)"/>
+          <ellipse cx="170" cy="100" rx="162" ry="72" transform="rotate(-12 170 100)"/>
+          <ellipse cx="170" cy="100" rx="155" ry="90" transform="rotate(-12 170 100)"/>
+        </g>
+        <g transform="translate(44 31) rotate(-9 35 69)">
+          <rect width="72" height="139" rx="14" stroke="#8ce6dd" stroke-width="2" fill="url(#screen)"/>
+          <path d="M29 8h14M25 130h22" stroke="#adffff" stroke-linecap="round" stroke-width="3"/>
+          <rect x="10" y="25" width="52" height="52" rx="8" fill="url(#art-color)"/>
+          <path d="M43 60V37l-15 4v20" stroke="#102a43" stroke-width="3.5" stroke-linejoin="round"/>
+          <g fill="#102a43"><ellipse cx="24" cy="61" rx="6" ry="4.5"/><ellipse cx="39" cy="59" rx="6" ry="4.5"/></g>
+          <path d="M12 89h48m-48 8h29" stroke="#86dcd8" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="36" cy="113" r="8" fill="#74f1d5"/><path d="M34 109l6 4-6 4z" fill="#112238"/>
+        </g>
+        <g class="signal" stroke="url(#line)" stroke-width="3.6" stroke-linecap="round">
+          <path d="M133 99v3m8-10v17m8-25v33m8-25v16m8-33v50m8-39v28m8-21v14m8-26v38m8-28v18m8-12v6"/>
+        </g>
+        <g transform="translate(222 31) rotate(9 35 69)">
+          <rect width="72" height="139" rx="14" stroke="#b1acff" stroke-width="2" fill="url(#screen)"/>
+          <path d="M29 8h14M25 130h22" stroke="#c6c6ff" stroke-linecap="round" stroke-width="3"/>
+          <rect x="10" y="23" width="19" height="19" rx="4" fill="url(#art-color)"/>
+          <path d="M36 27h22m-22 9h14M12 54h34M12 78h41M12 90h32" stroke="#a4a7dd" stroke-linecap="round" stroke-width="3"/>
+          <path d="M12 66h47" stroke="#74f1d5" stroke-linecap="round" stroke-width="5"/>
+          <circle cx="36" cy="113" r="8" fill="#74f1d5"/><path d="M34 109l6 4-6 4z" fill="#112238"/>
+        </g>
+      </svg>
       <h1 id="st-title">…<i id="st-dot"></i></h1>
       <p id="st-text"></p>
       <div class="issue" id="issue"></div>
     </div>
 
     <div class="now">
-      <div class="label">正在同步</div>
+      <div class="label" id="now-label">当前媒体</div>
       <div class="track" id="track" style="display:none">
-        <div class="art" id="art"></div>
+        <div class="art empty-art" id="art"></div>
         <div class="t"><b id="now-title"></b><span id="now-sub"></span></div>
       </div>
       <div class="empty" id="now-empty">没有在播放</div>
@@ -99,9 +144,9 @@
     <div class="group">权限</div>
     <div class="row" data-act="openListener"><div class="k">通知使用权<small>读取正在播放的歌和导航</small></div><span class="v" id="p-listener"></span><i class="chev"></i></div>
     <div class="row" data-act="reqBt"><div class="k">蓝牙</div><span class="v" id="p-bt"></span><i class="chev"></i></div>
-    <div class="row" data-act="battery"><div class="k">忽略电池优化<small>防止被系统杀掉</small></div><span class="v" id="p-battery"></span><i class="chev"></i></div>
+    <div class="row" data-act="battery"><div class="k">忽略电池优化<small>减少后台连接中断</small></div><span class="v" id="p-battery"></span><i class="chev"></i></div>
     <div class="row" data-act="appDetails"><div class="k">后台运行与自启动<small>vivo 需要手动允许</small></div><i class="chev"></i></div>
-    <div class="row" data-act="reqBeat"><div class="k">律动<small>可选，不会录音</small></div><span class="v" id="p-beat"></span><i class="chev"></i></div>
+    <div class="row" data-act="reqBeat"><div class="k">律动<small>可选，用于获取播放频谱</small></div><span class="v" id="p-beat"></span><i class="chev"></i></div>
 
     <div class="group">更新</div>
     <div class="row" id="upd"><div class="k" id="upd-k">检查更新</div><span class="v" id="upd-v"></span><i class="chev"></i></div>
@@ -132,15 +177,18 @@
     var s = JSON.parse(N.status());
     // 状态：一句大字 + 一句说明
     var title, text, dot;
-    if (!s.listener) { title = '还不能用'; text = '需要先开启通知使用权'; dot = 'var(--warn)'; }
-    else if (s.svc.indexOf('已连接') === 0) { title = '已连接'; text = s.display ? '正在同步到 ' + s.display : '正在同步到副屏'; dot = 'var(--ok)'; }
-    else if (s.svc.indexOf('待机') === 0) { title = '待机中'; text = '副屏打开后会自动连上'; dot = 'var(--accent)'; }
+    var online = !!s.listener && (s.svc || '').indexOf('已连接') === 0;
+    document.body.classList.toggle('online', online);
+    $('now-label').textContent = online ? '正在同步' : '当前媒体';
+    if (!s.listener) { title = '等待授权'; text = '开启通知使用权后才能同步播放信息'; dot = 'var(--warn)'; }
+    else if (online) { title = '已连接'; text = s.display ? '正在同步到 ' + s.display : '正在同步到副屏'; dot = 'var(--ok)'; }
+    else if ((s.svc || '').indexOf('待机') === 0) { title = '待机中'; text = '副屏打开后会自动连上'; dot = 'var(--accent)'; }
     else { title = '需要处理'; text = s.svc; dot = 'var(--warn)'; }
     $('st-title').firstChild.nodeValue = title;
     $('st-dot').style.background = dot;
     $('st-text').textContent = text;
     // 只在有问题时提示一行
-    var issue = !s.listener ? '开启通知使用权' : !s.bt ? '授予蓝牙权限' : !s.battery ? '关闭电池优化，防止被杀' : '';
+    var issue = !s.listener ? '开启通知使用权' : !s.bt ? '授予蓝牙权限' : !s.battery ? '允许后台运行' : '';
     $('issue').classList.toggle('show', !!issue);
     $('issue').innerHTML = issue ? '<b>' + issue + '</b>　去设置 ›' : '';
     // 正在同步的内容
@@ -150,12 +198,13 @@
     if (has) {
       $('now-title').textContent = s.nowTitle;
       $('now-sub').textContent = [s.nowArtist, s.nowApp].filter(Boolean).join(' · ');
+      $('art').classList.toggle('empty-art', !s.nowArt);
       if (s.nowArt !== lastArt) { lastArt = s.nowArt; $('art').style.backgroundImage = s.nowArt ? 'url(data:image/jpeg;base64,' + s.nowArt + ')' : ''; }
     }
-    $('foot').textContent = s.svc.indexOf('已连接') === 0 ? '' : '后台待机：不联网，几乎不耗电';
+    $('foot').textContent = online ? '蓝牙直连 · 声音由主手机播放' : '副屏主动连接，主手机可留在后台';
     // 设置页
     perm('p-listener', s.listener); perm('p-bt', s.bt); perm('p-battery', s.battery); perm('p-beat', s.beat, true);
-    $('hide-sw').classList.toggle('on', s.hide);
+    $('hide-sw').classList.toggle('on', !!s.hide);
     if (!$('upd-v').textContent) $('upd-v').textContent = 'v' + s.ver;
     $('meta').innerHTML = '手机副屏 v' + s.ver + '<br>安卓 ' + s.android + ' · ' + s.model;
   }

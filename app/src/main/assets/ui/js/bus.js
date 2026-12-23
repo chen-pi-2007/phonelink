@@ -65,16 +65,22 @@
   }, 1000);
 
   /** 连接状态：遮罩淡入淡出 */
-  var wasUp = false;
+  var wasUp = false, hideOffline, clearLinked;
   PL.on('conn', function (m) {
     var off = document.getElementById('offline');
     if (m.up && !wasUp) {
       // 连上：波纹变绿闪一下，再淡出
       off.classList.add('linked');
       document.getElementById('offline-title').textContent = '已连接 ' + (m.name || '主手机');
-      setTimeout(function () { off.classList.remove('show'); }, 650);
-      setTimeout(function () { off.classList.remove('linked'); }, 1200);
+      hideOffline = setTimeout(function () { off.classList.remove('show'); }, 650);
+      clearLinked = setTimeout(function () { off.classList.remove('linked'); }, 1200);
     } else if (!m.up) {
+      clearTimeout(hideOffline); clearTimeout(clearLinked);
+      updAsked = false;
+      document.getElementById('conn').classList.remove('needupd');
+      document.getElementById('set-hostver').textContent = '未连接';
+      document.getElementById('set-hostupd').classList.add('hidden');
+      off.classList.remove('linked');
       off.classList.add('show');
       document.getElementById('offline-title').textContent = m.name ? '正在寻找 ' + m.name : '正在寻找主手机';
     }
@@ -113,13 +119,15 @@
     try { lm = localStorage.getItem('pl-lyric') || 'list'; } catch (e) {}
     function setLm(m) {
       document.body.classList.toggle('lyric-stage', m === 'stage');
-      document.querySelectorAll('.lmode').forEach(function (el) { el.classList.toggle('on', el.dataset.m === m); });
+      document.getElementById('lyr-btn').setAttribute('aria-pressed', m === 'stage' ? 'true' : 'false');
+      document.querySelectorAll('.lmode[data-m]').forEach(function (el) { el.classList.toggle('on', el.dataset.m === m); });
       try { localStorage.setItem('pl-lyric', m); } catch (e) {}
+      PL.emit('_lyricMode', m);
     }
     if (/stage/.test(location.search)) lm = 'stage'; // 电脑上截图测试用
     setLm(lm);
-    document.querySelectorAll('.lmode').forEach(function (el) { el.addEventListener('click', function () { setLm(el.dataset.m); }); });
-    // 底部歌词按钮：列表 / 舞台 来回切
+    document.querySelectorAll('.lmode[data-m]').forEach(function (el) { el.addEventListener('click', function () { setLm(el.dataset.m); }); });
+    // 歌名右侧按钮：列表 / 舞台 来回切
     document.getElementById('lyr-btn').addEventListener('click', function () { setLm(document.body.classList.contains('lyric-stage') ? 'list' : 'stage'); });
   });
 
@@ -164,12 +172,28 @@
   PL.on('updStatus', function (m) { document.getElementById('set-update').textContent = m.text; });
 
   // 设置面板
-  function openSettings(on) { document.getElementById('settings').classList.toggle('show', on); }
+  function selectPanel(name) {
+    document.querySelectorAll('.set-tabs button').forEach(function (b) {
+      var active = b.dataset.panel === name;
+      b.classList.toggle('on', active);
+      b.setAttribute('aria-pressed', String(active));
+      document.getElementById(b.dataset.panel).classList.toggle('hidden', !active);
+    });
+    document.querySelector('.sheet-card').scrollTop = 0;
+  }
+  function openSettings(on, name) {
+    document.getElementById('settings').classList.toggle('show', on);
+    if (on) selectPanel(name || 'appearance');
+    PL.emit('_settings', on);
+  }
   document.addEventListener('DOMContentLoaded', function () {
     var N = window.PLNative;
     document.getElementById('set-myver').textContent = N && N.version ? 'v' + N.version() : '演示模式';
-    document.getElementById('conn').addEventListener('click', function () { openSettings(true); });
-    document.getElementById('gear').addEventListener('click', function () { openSettings(true); });
+    document.querySelectorAll('.set-tabs button').forEach(function (b) {
+      b.addEventListener('click', function () { selectPanel(b.dataset.panel); });
+    });
+    document.getElementById('conn').addEventListener('click', function () { openSettings(true, 'device'); });
+    document.getElementById('gear').addEventListener('click', function () { openSettings(true, selfNew ? 'device' : 'appearance'); });
     document.getElementById('set-close').addEventListener('click', function () { openSettings(false); });
     if (/settings/.test(location.search)) openSettings(true); // 电脑上截图测试用
     document.getElementById('settings').addEventListener('click', function (e) { if (e.target.id === 'settings') openSettings(false); });

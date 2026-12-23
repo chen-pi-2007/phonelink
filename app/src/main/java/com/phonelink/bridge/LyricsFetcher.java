@@ -18,11 +18,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * 按歌名 + 歌手去网易云搜歌词。接口非官方：任何失败都静默返回“没有歌词”，不影响其他功能。
+ * 按歌名、歌手和时长匹配曲库。接口非官方，失败时保留播放器的实时歌词。
  * 结果是一条可直接发给副屏的 lyrics 消息：有逐字歌词发 lines，否则发原始 lrc，找不到发空 lines。
  */
 final class LyricsFetcher {
-    interface Callback { void onLyrics(String key, JSONObject msg); }
+    interface Callback { void onLyrics(String requestKey, JSONObject msg); }
 
     private static final String TAG = "PhoneLinkLyrics";
     private static final String UA = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36";
@@ -36,33 +36,35 @@ final class LyricsFetcher {
     void fetch(String title, String artist, Callback cb) { fetch(null, title, artist, 0, cb); }
 
     void fetch(String pkg, String title, String artist, long durationMs, Callback cb) {
-        String key = key(title, artist);
-        wanted = key;
-        JSONObject hit = cache.get(key);
-        if (hit != null) { cb.onLyrics(key, hit); return; }
+        String request = LyricsMatch.cacheKey(pkg, key(title, artist), durationMs);
+        wanted = request;
+        JSONObject hit = cache.get(request);
+        if (hit != null) { cb.onLyrics(request, hit); return; }
         pool.execute(() -> {
-            if (!key.equals(wanted)) return; // 排队期间已经换歌：不再去搜这首过期的
-            JSONObject msg = load(key, pkg, title, artist, durationMs);
+            if (!request.equals(wanted)) return;
+            JSONObject msg = load(request, pkg, title, artist, durationMs);
             if (msg == null) return;          // 搜到一半换歌了
-            if (!msg.optBoolean("err")) cache.put(key, msg); // 有网络失败就不缓存，下次换歌回来还能再搜
+            if (!msg.optBoolean("err")) cache.put(request, msg);
             msg.remove("err");
-            cb.onLyrics(key, msg);
+            cb.onLyrics(request, msg);
         });
     }
 
-    private JSONObject load(String key, String pkg, String title, String artist, long durationMs) {
+    private JSONObject load(String request, String pkg, String title, String artist, long durationMs) {
         JSONObject msg = new JSONObject();
         try {
             msg.put("t", "lyrics");
-            msg.put("key", key);
+            msg.put("key", key(title, artist));
+            msg.put("pkg", pkg);
+            msg.put("duration", durationMs);
             msg.put("lines", new JSONArray());
         } catch (Exception ignored) {}
         boolean qqFirst = pkg != null && pkg.startsWith("com.tencent.qqmusic");
-        // 酷狗逐字歌词优先：每个字都有自己的时间，扫亮跟着真实唱速走（逐行歌词只能整句匀速）
+        // 酷狗逐字歌词优先。逐行歌词仅在句首点亮。
         String[] order = qqFirst ? new String[]{"kugou", "qq", "netease"} : new String[]{"kugou", "netease", "qq"};
         int errors = 0;
         for (String src : order) {
-            if (!key.equals(wanted)) return null; // 每换一个来源前看一眼：已经换歌就放弃
+            if (!request.equals(wanted)) return null; // 每换一个来源前看一眼：已经换歌就放弃
             try {
                 boolean ok = "kugou".equals(src) ? loadKugou(msg, title, artist, durationMs)
                         : "qq".equals(src) ? loadQQ(msg, title, artist, durationMs)

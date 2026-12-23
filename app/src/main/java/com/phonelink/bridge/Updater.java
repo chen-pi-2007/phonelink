@@ -72,7 +72,7 @@ final class Updater {
                 i.versionCode = o.getInt("versionCode");
                 i.versionName = o.optString("versionName");
                 i.notes = o.optString("notes");
-                i.sha256 = o.getString("sha256").toLowerCase();
+                i.sha256 = o.getString("sha256").toLowerCase(java.util.Locale.ROOT);
                 JSONArray a = o.getJSONArray("apk");
                 i.apkUrls = new String[a.length()];
                 for (int k = 0; k < a.length(); k++) i.apkUrls[k] = a.getString(k);

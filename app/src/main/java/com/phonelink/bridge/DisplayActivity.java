@@ -39,7 +39,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
-/** 副屏：蓝牙服务端 + 全屏显示与控制。 */
+/** 副屏：蓝牙客户端 + 全屏显示与控制。 */
 public class DisplayActivity extends Activity {
     private static final int FG = Color.WHITE;
     private static final int DIM = 0xFF9AA0A6;
@@ -92,6 +92,8 @@ public class DisplayActivity extends Activity {
     @Override
     protected void onDestroy() {
         running = false;
+        ui.removeCallbacksAndMessages(null);
+        webReady = false;
         closeQuietly();
         synchronized (wake) { wake.notifyAll(); }
         super.onDestroy();
@@ -228,6 +230,8 @@ public class DisplayActivity extends Activity {
             @android.webkit.JavascriptInterface
             public String version() { return Updater.myVersionName(DisplayActivity.this); }
             @android.webkit.JavascriptInterface
+            public long elapsedMs() { return SystemClock.elapsedRealtime(); }
+            @android.webkit.JavascriptInterface
             public void checkUpdate() { ui.post(DisplayActivity.this::onlineUpdateCheckOnce); }
             @android.webkit.JavascriptInterface
             public void reconnect() { ui.post(DisplayActivity.this::resetReconnect); }
@@ -241,8 +245,10 @@ public class DisplayActivity extends Activity {
         });
         web.setWebViewClient(new android.webkit.WebViewClient() {
             @Override public void onPageFinished(android.webkit.WebView v, String url) {
+                if (!running) return;
                 webReady = true;
                 pushConn();
+                if (!connected) return;
                 if (last != null) toWeb(last.toString());
                 // 蓝牙常比网页先就绪：歌词和导航也要补发，否则这首歌一直“暂无歌词”
                 if (lastLyricsRaw != null) toWeb(lastLyricsRaw);
@@ -288,6 +294,10 @@ public class DisplayActivity extends Activity {
         last = o;
         renderSources(o);
         if (o.optBoolean("none")) {
+            playing = false;
+            basePos = duration = 0;
+            seek.setProgress(0);
+            playBtn.setText("▶");
             titleView.setText("主手机没有在播放");
             artistView.setText("");
             extraView.setText("");
@@ -319,7 +329,7 @@ public class DisplayActivity extends Activity {
 
         duration = o.optLong("duration");
         basePos = o.optLong("pos");
-        baseAt = SystemClock.elapsedRealtime();
+        baseAt = o.optLong("localAt", SystemClock.elapsedRealtime());
         speed = (float) o.optDouble("speed", 1.0);
         playing = o.optBoolean("playing");
         playBtn.setText(playing ? "⏸" : "▶");
@@ -423,14 +433,17 @@ public class DisplayActivity extends Activity {
 
     private final Runnable progressTick = new Runnable() {
         @Override public void run() {
-            long pos = basePos;
-            if (playing) pos += (long) ((SystemClock.elapsedRealtime() - baseAt) * speed);
-            if (duration > 0) {
-                pos = Math.min(pos, duration);
-                if (!userSeeking) seek.setProgress((int) (pos * 1000 / duration));
-                timeView.setText(fmt(pos) + " / " + fmt(duration));
-            } else {
-                timeView.setText(last == null ? "" : fmt(pos));
+            // 原生后备进度条被 WebView 覆盖后，不再每秒重复排版。
+            if (!webReady) {
+                long pos = Math.max(0, basePos);
+                if (playing) pos += (long) ((SystemClock.elapsedRealtime() - baseAt) * speed);
+                if (duration > 0) {
+                    pos = Math.min(pos, duration);
+                    if (!userSeeking) seek.setProgress((int) (pos * 1000 / duration));
+                    timeView.setText(fmt(pos) + " / " + fmt(duration));
+                } else {
+                    timeView.setText(last == null ? "" : fmt(pos));
+                }
             }
             updateKeepScreenOn();
             ui.postDelayed(this, 1000);
@@ -562,12 +575,15 @@ public class DisplayActivity extends Activity {
                     lastRxAt = SystemClock.elapsedRealtime();
                     setStatus("已连接 " + dev.getName());
                     connected = true;
+                    lastLyricsRaw = null;
+                    lastNavRaw = null;
                     connName = dev.getName();
                     ui.post(this::pushConn);
                     JSONObject hello = new JSONObject();
                     hello.put("t", "hello");
                     hello.put("ver", Updater.myVersion(this));
                     sendJson(hello);
+                    LinkTiming timing = new LinkTiming();
                     BufferedReader r = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
                     String line;
                     while (running && (line = r.readLine()) != null) {
@@ -575,7 +591,31 @@ public class DisplayActivity extends Activity {
                         try {
                             JSONObject o = new JSONObject(line);
                             String t = o.optString("t");
-                            final String raw = line;
+                            if ("clock".equals(t)) {
+                                timing.observe(o.optLong("echo", -1), o.optLong("rx", -1),
+                                        o.optLong("tx", -1), lastRxAt);
+                                continue;
+                            }
+                            if ("beat".equals(t)) {
+                                long at = timing.localTime(o.optLong("at", -1), lastRxAt);
+                                ui.post(() -> {
+                                    if (!foreground || client != s || !webReady) return;
+                                    try {
+                                        o.put("age", Math.max(0, SystemClock.elapsedRealtime() - at));
+                                        toWeb(o.toString());
+                                    } catch (org.json.JSONException ignored) {}
+                                });
+                                continue;
+                            }
+                            if ("state".equals(t)) {
+                                if (o.optBoolean("none")) lastLyricsRaw = null;
+                                if (o.has("posAt") && timing.shouldProbe(lastRxAt)) {
+                                    sendJson(new JSONObject().put("t", "clock"));
+                                }
+                                o.put("localAt", timing.localTime(o.optLong("posAt", -1), lastRxAt));
+                                o.put("clockRtt", timing.roundTrip(lastRxAt));
+                            }
+                            final String raw = "state".equals(t) ? o.toString() : line;
                             if ("lyrics".equals(t)) lastLyricsRaw = raw;
                             else if ("nav".equals(t)) lastNavRaw = o.optBoolean("end") ? null : raw;
                             if (!"chunk".equals(t)) ui.post(() -> toWeb(raw));
@@ -788,6 +828,7 @@ public class DisplayActivity extends Activity {
         new Thread(() -> {
             try {
                 synchronized (DisplayActivity.this) {
+                    if ("clock".equals(o.optString("t"))) o.put("echo", SystemClock.elapsedRealtime());
                     os.write((o.toString() + "\n").getBytes(StandardCharsets.UTF_8));
                     os.flush();
                 }

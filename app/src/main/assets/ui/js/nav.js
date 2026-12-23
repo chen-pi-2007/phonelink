@@ -32,12 +32,12 @@
       active = false;
       $('nav-live').classList.add('hidden');
       $('nav-empty').classList.remove('hidden');
-      $('nav-empty').innerHTML = '导航已结束<br><small>上滑回到音乐</small>';
+      $('nav-empty').innerHTML = '导航已结束<br><small>下滑回到音乐</small>';
       hidePill();
       // 停在导航页的话，2 秒后自动回到音乐页
       endTimer = setTimeout(function () {
         if (PL.getPage() === 1 && !active) PL.setPage(0);
-        $('nav-empty').innerHTML = '主手机未在导航<br><small>上滑回到音乐</small>';
+        $('nav-empty').innerHTML = '主手机未在导航<br><small>下滑回到音乐</small>';
       }, 2000);
       return;
     }

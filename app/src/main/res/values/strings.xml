@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">手机副屏</string>
+    <string name="choose_role">这台手机用作什么？</string>
+    <string name="choose_hint">两台手机各选一个角色，通过蓝牙连接。</string>
+    <string name="role_source">主手机</string>
+    <string name="role_source_hint">播放音乐或有声书，留在口袋里</string>
+    <string name="role_display">副屏</string>
+    <string name="role_display_hint">装在车把上，显示歌词和控制播放</string>
+</resources>

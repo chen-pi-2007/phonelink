@@ -46,7 +46,9 @@
       </div>
       <div id="track-ghost" class="track track-ghost" aria-hidden="true"></div>
       </div>
-      <div class="progress"><div id="bar"><i id="bar-fill"></i></div>
+      <div class="progress">
+        <canvas id="spectrum" aria-hidden="true"></canvas>
+        <div id="bar"><i id="bar-fill"></i></div>
         <div class="times"><span id="t-pos">0:00</span><span id="t-dur">0:00</span></div></div>
       <!-- 控制区（照 Apple Music）：三个白色图标居中，无底板；播放键最大 -->
       <div class="controls">
@@ -58,7 +60,7 @@
 
     <!-- 第 2 页：导航 -->
     <section class="page page-nav">
-      <div id="nav-empty" class="nav-empty">主手机未在导航<br><small>上滑回到音乐</small></div>
+      <div id="nav-empty" class="nav-empty">主手机未在导航<br><small>下滑回到音乐</small></div>
       <div id="nav-live" class="nav-live hidden">
         <div class="turn"><img id="nav-icon" alt=""><svg id="nav-arrow" viewBox="0 0 24 24"><path d="M12 3 5 10h4v11h6V10h4z"/></svg></div>
         <div id="nav-dist" class="nav-dist"></div>
@@ -72,54 +74,74 @@
   <!-- 设置面板：点右上角连接标签打开 -->
   <div id="settings" class="sheet">
     <div class="sheet-card">
-      <div class="sheet-title">设置</div>
-      <div class="theme-label">主题</div>
-      <div id="themes" class="themes">
-        <div class="theme" data-t="flow"><i class="sw sw-flow"></i>流光</div>
-        <div class="theme" data-t="galaxy"><i class="sw sw-galaxy"></i>星河</div>
-        <div class="theme" data-t="vinyl"><i class="sw sw-vinyl"></i>黑胶</div>
-        <div class="theme" data-t="mono"><i class="sw sw-mono"></i>日光</div>
+      <div class="sheet-head">
+        <h2 class="sheet-title">副屏设置</h2>
+        <button id="set-close" aria-label="关闭设置"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       </div>
-      <div class="theme-label">3D 主题（真立体，耗电略高）</div>
-      <div class="themes">
-        <div class="theme" data-t="dust"><i class="sw sw-dust"></i>封面星尘</div>
-        <div class="theme" data-t="nebula"><i class="sw sw-nebula"></i>星云隧道</div>
-        <div class="theme" data-t="rain"><i class="sw sw-rain"></i>雨夜霓虹</div>
-        <div class="theme ghost"></div>
+      <div class="set-tabs">
+        <button data-panel="appearance" class="on">外观</button>
+        <button data-panel="sync">同步</button>
+        <button data-panel="device">设备与更新</button>
       </div>
-      <div class="theme-label">平面主题</div>
-      <div class="themes">
-        <div class="theme" data-t="halo"><i class="sw sw-halo"></i>光晕</div>
-        <div class="theme" data-t="planet"><i class="sw sw-planet"></i>行星</div>
-        <div class="theme" data-t="tunnel"><i class="sw sw-tunnel"></i>隧道</div>
-        <div class="theme ghost"></div>
+      <div class="panel" id="appearance">
+      <div class="theme-label">背景主题</div>
+      <div id="themes" class="theme-grid">
+        <button class="theme" data-t="flow"><i class="sw sw-flow"></i>流光</button>
+        <button class="theme" data-t="galaxy"><i class="sw sw-galaxy"></i>星河</button>
+        <button class="theme" data-t="vinyl"><i class="sw sw-vinyl"></i>黑胶</button>
+        <button class="theme" data-t="halo"><i class="sw sw-halo"></i>光晕</button>
+        <button class="theme" data-t="mono"><i class="sw sw-mono"></i>日光</button>
+        <button class="theme" data-t="planet"><i class="sw sw-planet"></i>行星</button>
+        <button class="theme" data-t="tunnel"><i class="sw sw-tunnel"></i>隧道</button>
+        <button class="theme" data-t="dust"><i class="sw sw-dust"></i>封面星尘</button>
+        <button class="theme" data-t="nebula"><i class="sw sw-nebula"></i>星云隧道</button>
+        <button class="theme" data-t="rain"><i class="sw sw-rain"></i>雨夜霓虹</button>
       </div>
+      <div class="theme-label">音乐律动</div>
+      <div class="themes seg" id="motion">
+        <button class="lmode" data-motion="off">关闭</button>
+        <button class="lmode" data-motion="soft">轻柔</button>
+        <button class="lmode" data-motion="normal">标准</button>
+        <button class="lmode" data-motion="strong">强劲</button>
+      </div>
+      <div id="beat-status" class="hint"></div>
       <div class="theme-label">歌词样式</div>
       <div class="themes seg">
-        <div class="lmode" data-m="list">列表</div>
-        <div class="lmode" data-m="stage">舞台</div>
+        <button class="lmode" data-m="list">列表</button>
+        <button class="lmode" data-m="stage">舞台</button>
       </div>
-      <div class="theme-label">歌词时间微调（本首，自动记住）</div>
+      </div>
+      <div class="panel hidden" id="sync">
+      <p class="hint">如果歌词总是比声音早，点推后。点数值可复位。</p>
+      <div class="theme-label">本首歌词</div>
       <div class="themes seg offset">
-        <div class="lmode" id="off-minus">提前 0.5s</div>
-        <div class="lmode off-val" id="off-val">0.0s</div>
-        <div class="lmode" id="off-plus">推后 0.5s</div>
+        <button class="lmode" id="off-minus">提前 0.1s</button>
+        <button class="lmode off-val" id="off-val">0.0s</button>
+        <button class="lmode" id="off-plus">推后 0.1s</button>
       </div>
-      <div class="theme-label">律动延迟（戴蓝牙耳机时画面比声音快，就加一点）</div>
+      <div class="theme-label">全部歌曲</div>
       <div class="themes seg offset">
-        <div class="lmode" id="bd-minus">减 50ms</div>
-        <div class="lmode off-val" id="bd-val">0ms</div>
-        <div class="lmode" id="bd-plus">加 50ms</div>
+        <button class="lmode" id="output-minus">提前 50ms</button>
+        <button class="lmode off-val" id="output-val" aria-label="重置全部歌词微调">0ms</button>
+        <button class="lmode" id="output-plus">推后 50ms</button>
       </div>
-      <div class="theme-label">同步诊断（主手机进度 − 副屏推算；播放器换句 − 歌词时间轴）</div>
+      <div class="theme-label">律动延迟</div>
+      <div class="themes seg offset">
+        <button class="lmode" id="bd-minus">减 50ms</button>
+        <button class="lmode off-val" id="bd-val">0ms</button>
+        <button class="lmode" id="bd-plus">加 50ms</button>
+      </div>
+      <div class="theme-label">同步诊断 · 当前曲目</div>
       <div id="set-diag" class="diag">还没有数据：放歌后自动统计</div>
+      </div>
+      <div class="panel hidden" id="device">
       <div class="row"><span>主手机</span><b id="set-host">未连接</b></div>
       <div class="row"><span>主手机版本</span><b id="set-hostver">-</b></div>
       <button id="set-hostupd" class="sheet-btn amber hidden">让主手机更新</button>
       <div class="row"><span>副屏版本</span><b id="set-myver">-</b></div>
       <button id="set-pick" class="sheet-btn">切换主手机</button>
       <button id="set-update" class="sheet-btn">检查更新</button>
-      <button id="set-close" class="sheet-btn ghost">关闭</button>
+      </div>
     </div>
   </div>
 
@@ -139,9 +161,12 @@
   <canvas id="intro"></canvas>
 
   <script src="js/lyrics.js"></script>
+  <script src="js/playback.js"></script>
   <script src="js/gesture.js"></script>
   <script src="js/bus.js"></script>
   <script src="lib/three.min.js"></script>
+  <script src="js/rhythm.js"></script>
+  <script src="js/spectrum.js"></script>
   <script src="js/bg.js"></script>
   <script src="js/gl.js"></script>
   <script src="js/music.js"></script>

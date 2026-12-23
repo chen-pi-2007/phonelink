@@ -1,10 +1,13 @@
 /* 副屏界面。兼容 Chrome 83 内核（副屏 WebView）：不用 inset / aspect-ratio / flex gap / backdrop-filter。
  * 约束：安卓 11 WebView，不用 backdrop-filter；文字永远压在深色半透明底上，保证户外可读。 */
 :root {
-  --fg: #fff;
-  --dim: rgba(255,255,255,.62);
-  --glass: rgba(10,12,16,.42);
-  --accent: #7fd8ff;
+  --fg: #f6fbff;
+  --dim: rgba(231,243,255,.74);
+  --glass: rgba(9,19,34,.46);
+  --accent: #74f1d5;
+  --panel: #101925;
+  --stroke: rgba(206,234,255,.12);
+  --muted: rgba(223,238,255,.51);
   --spring: cubic-bezier(.2,.9,.25,1.15);   /* 弹簧感：歌词滚动、回弹 */
   --ease-out: cubic-bezier(.16,1,.3,1);     /* iOS 式减速：翻页、飞出 */
 }
@@ -15,6 +18,8 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #05070a; c
 .hidden { display: none !important; }
 /* 去掉旧版 WebView 点击按钮后的黄色焦点框 */
 button, .chip, .nav-pill, *:focus { outline: none !important; }
+button { font: inherit; border: 0; background: none; color: inherit; cursor: pointer; }
+button:active { opacity: .78; }
 button::-moz-focus-inner { border: 0; }
 
 #bg { position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; z-index: 0; }
@@ -25,41 +30,54 @@ button::-moz-focus-inner { border: 0; }
 /* 时钟在上、闹钟在下，右侧留给连接标签和齿轮 */
 .clock { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 .clock .alarm { margin-top: 2px; }
-#clock { font-size: 50px; line-height: 1; font-weight: 700; letter-spacing: 1px; font-variant-numeric: tabular-nums;
+#clock { font-size: 46px; line-height: 1; font-weight: 700; letter-spacing: -1px; font-variant-numeric: tabular-nums;
   text-shadow: 0 2px 12px rgba(0,0,0,.55); }
-.alarm { font-size: 18px; color: var(--dim); white-space: nowrap; }
+.alarm { font-size: 16px; color: var(--dim); white-space: nowrap; }
 .alarm .ico { width: 17px; height: 17px; margin-right: 5px; vertical-align: -2px; }
 .alarm.soon { color: #ffd166; font-weight: 700; padding: 3px 10px; border-radius: 99px; background: rgba(255,209,102,.16); }
 .alarm.urgent { transition: background .4s; }
 .alarm.urgent.blink { background: rgba(255,209,102,.38); }
 @keyframes alarmPulse { 50% { background: rgba(255,209,102,.38); } }
-.conn { font-size: 14px; color: var(--dim); padding: 4px 10px; border-radius: 99px; background: var(--glass);
+.conn { font-size: 14px; color: var(--dim); padding: 9px 12px; border: 1px solid var(--stroke); border-radius: 99px; background: var(--glass);
   white-space: nowrap; max-width: 34vw; overflow: hidden; text-overflow: ellipsis; flex: none;
   transition: color .3s, background .3s; }
 .conn.up { color: #fff; }
 .top-right { display: flex; align-items: center; flex: none; }
-.gear { width: 40px; height: 40px; margin-left: 8px; border: 0; border-radius: 20px; background: var(--glass);
+.gear { width: 44px; height: 44px; margin-left: 8px; border: 1px solid var(--stroke); border-radius: 50%; background: var(--glass);
   color: #fff; display: flex; align-items: center; justify-content: center; }
 .gear svg { width: 22px; height: 22px; }
 .gear:active { transform: rotate(60deg); transition: transform .3s; }
 .conn::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 4px; margin-right: 6px;
   vertical-align: 1px; background: #888; transition: background .3s; }
-.conn.up::before { background: #4ade80; box-shadow: 0 0 6px #4ade80; }
+.conn.up::before { background: var(--accent); box-shadow: 0 0 9px rgba(116,241,213,.66); }
 
 /* 设置面板：底部弹出 */
 .sheet { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 9; background: rgba(0,0,0,0);
   pointer-events: none; transition: background .3s; display: flex; align-items: flex-end; }
 .sheet.show { background: rgba(0,0,0,.5); pointer-events: auto; }
-.sheet-card { width: 100%; padding: 22px 20px 28px; border-radius: 26px 26px 0 0; background: #15181d;
+.sheet-card { width: 100%; max-width: 560px; margin: 0 auto; padding: 0 20px max(24px, env(safe-area-inset-bottom));
+  border-radius: 26px 26px 0 0; background: var(--panel); border-top: 1px solid var(--stroke);
   transform: translateY(105%); transition: transform .38s var(--ease-out); }
 .sheet.show .sheet-card { transform: none; }
-.sheet-title { font-size: 22px; font-weight: 700; margin-bottom: 12px; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; }
+.sheet-title { font-size: 23px; font-weight: 700; }
+#set-close { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;
+  background: rgba(226,240,255,.07); border-radius: 50%; }
+#set-close svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.set-tabs { display: flex; position: sticky; top: 0; z-index: 1; background: var(--panel); border-bottom: 1px solid var(--stroke); }
+.set-tabs button { flex: 1; font-size: 16px; color: var(--dim); height: 45px; border-bottom: 3px solid transparent; }
+.set-tabs button.on { font-weight: 700; color: var(--accent); border-color: var(--accent); }
+.panel { padding-top: 4px; }
+.panel .hint { color: var(--dim); font-size: 14px; line-height: 1.55; padding: 4px 0 0; }
+#sync > .hint { padding-top: 16px; }
+#device { padding-top: 14px; }
 .row { display: flex; justify-content: space-between; padding: 12px 0; font-size: 17px; color: var(--dim);
   border-bottom: 1px solid rgba(255,255,255,.08); }
 .row b { color: #fff; font-weight: 600; }
 .sheet-btn { width: 100%; height: 54px; margin-top: 12px; border: 0; border-radius: 16px; font-size: 18px;
   font-weight: 600; background: rgba(255,255,255,.92); color: #000; }
-.sheet-btn.ghost { background: rgba(255,255,255,.1); color: #fff; }
+#set-pick { background: rgba(220,238,255,.08); color: var(--fg); }
+#set-update, #reconnect { background: var(--accent); color: #06201e; }
 
 /* ---------- 竖向两页：抖音式整页切换 ---------- */
 #pages { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 2; will-change: transform; transition: transform .38s var(--ease-out); }
@@ -72,26 +90,26 @@ button::-moz-focus-inner { border: 0; }
   flex-direction: column; }
 .dots i + i { margin-top: 8px; }
 .dots i { width: 6px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.35); transition: height .3s var(--ease-out), background .3s; }
-.dots i.on { height: 18px; background: #fff; }
+.dots i.on { height: 18px; background: var(--accent); }
 
 /* ---------- 来源切换 ---------- */
-.sources { flex: none; display: flex; overflow-x: auto; margin-bottom: 10px; }
+.sources { flex: none; display: flex; overflow-x: auto; margin-bottom: 10px; touch-action: pan-x; }
+.sources:empty { display: none; }
 .sources::-webkit-scrollbar { display: none; }
-.chip + .chip { margin-left: 18px; }
-.chip { flex: none; padding: 6px 4px; border-radius: 0; font-size: 15px; background: none; color: var(--dim);
-  color: var(--dim); transition: background .25s, color .25s; }
-.chip.on { background: none; color: #fff; font-weight: 600; }
-.chip { display: flex; align-items: center; }
-.chip img { width: 22px; height: 22px; border-radius: 6px; margin-right: 7px; }
-/* 正在播放：图标轻轻呼吸，代替原来的 ▶ */
-.chip.playing img { animation: breathe 1.6s ease-in-out infinite; }
-@keyframes breathe { 50% { transform: scale(1.15); } }
+.chip + .chip { margin-left: 7px; }
+.chip { flex: none; display: flex; align-items: center; min-height: 40px; border-radius: 13px; border: 1px solid var(--stroke);
+  padding: 6px 12px; font-size: 15px; background: rgba(7,16,29,.32); color: var(--dim); transition: background .2s, color .2s; }
+.chip.on { background: rgba(116,241,213,.14); border-color: rgba(116,241,213,.46); color: var(--accent); font-weight: 700; }
+.chip img { width: 21px; height: 21px; border-radius: 6px; margin-right: 7px; }
+.chip.playing::after { content: ''; width: 11px; height: 13px; margin-left: 7px;
+  background: linear-gradient(var(--accent),var(--accent)) left center/2px 7px no-repeat,
+              linear-gradient(var(--accent),var(--accent)) center/2px 13px no-repeat,
+              linear-gradient(var(--accent),var(--accent)) right center/2px 9px no-repeat; }
 
 /* ---------- 封面卡片：左右滑跟手 ---------- */
-.now { flex: none; display: flex; align-items: center; margin: 4px 0 6px; }
-.cover-wrap { flex: none; display: flex; align-items: center; justify-content: center; }
-.cover { position: relative; width: min(26vw, 13vh); height: min(26vw, 13vh); border-radius: 14px !important;
-  border-radius: 18px; overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,.55);
+.now { flex: none; display: flex; align-items: center; margin: 9px 0 12px; }
+.cover-wrap { flex: none; display: flex; align-items: center; justify-content: center; margin-left: 4px; }
+.cover { position: relative; width: min(26vw, 13vh); height: min(26vw, 13vh); border-radius: 18px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.35);
   will-change: transform; transition: transform .45s var(--spring), opacity .3s; }
 .cover.dragging { transition: none; }
 .cover img { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .5s; }
@@ -108,31 +126,45 @@ button::-moz-focus-inner { border: 0; }
 .meta.swap { opacity: 0; transform: translateY(8px); }
 .title { font-size: 26px; font-weight: 700; line-height: 1.2; text-shadow: 0 2px 10px rgba(0,0,0,.5);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.artist { font-size: 18px; color: var(--dim); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.artist { font-size: 17px; color: var(--dim); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- 歌词：Apple Music 式 ---------- */
-.lyrics { flex: 1 1 auto; position: relative; min-height: 128px; overflow: hidden; margin: 6px 0 8px;
-  -webkit-mask-image: linear-gradient(transparent, #000 15%, #000 85%, transparent); }
+.lyrics { flex: 1 1 auto; position: relative; min-height: 0; overflow: hidden; margin: 6px 0 8px;
+  -webkit-mask-image: linear-gradient(rgba(0,0,0,.35), #000 9%, #000 86%, transparent); }
 #lyrics-inner { position: absolute; left: 0; right: 0; top: 0; transition: transform .55s var(--spring); }
-/* 参考 QQ 音乐：不模糊、不缩放、不发光，当前句纯白、其余统一淡灰，骑车时一眼看清 */
+/* 控制歌词层级，封面换色时保持稳定对比度。 */
 .ly { font-size: 25px; line-height: 1.38; padding: 8px 4px; text-align: left; font-weight: 600;
-  color: rgba(255,255,255,.4); transition: color .35s; }
-.ly.cur { color: #fff; }
+  color: var(--muted); transition: color .3s; }
+.ly.next { color: rgba(234,247,255,.68); }
+.ly.cur { color: var(--accent); transition: none; text-shadow: 0 2px 12px rgba(0,0,0,.24); }
+.ly.cur .tr { color: #eef7ff; }
+.ly.cur .waiting { color: rgba(245,252,255,.69); }
+body.theme-mono { --accent: #fff; }
+body.theme-mono .ly.cur .waiting { color: #999; }
 /* 间奏：上一句退回淡灰，三个点接管视线 */
 #lyrics-inner.gap .ly.cur { color: rgba(255,255,255,.4); }
-#lyrics-inner.gap .ly.cur.karaoke .lt { background-image: none; color: rgba(255,255,255,.4); }
+#lyrics-inner.gap .ly.cur .lt { text-shadow: none; }
 .ly-dots { display: flex; align-items: center; height: 50px; padding: 0 6px; transform-origin: left center; }
 .ly-dots i { width: 13px; height: 13px; margin-right: 12px; border-radius: 50%; background: #fff; opacity: .22; }
-/* 逐字点亮：用渐变遮罩，--p 为当前行进度 0..1 */
-.ly.cur.karaoke .lt { -webkit-box-decoration-break: slice; box-decoration-break: slice; color: transparent; -webkit-background-clip: text; background-clip: text;
-  background-image: linear-gradient(90deg, #fff calc(var(--p, 0) * 100%), rgba(255,255,255,.4) calc(var(--p, 0) * 100% + 4%)); }
+/* 只给正在唱的词画渐变，已唱的词继承正文颜色，停顿时没有额外动画。 */
+.ly .lt { overflow-wrap: anywhere; }
+.ly.cur .waiting { text-shadow: none; }
+.ly.cur .singing { -webkit-box-decoration-break: slice; box-decoration-break: slice; color: transparent;
+  -webkit-background-clip: text; background-clip: text; text-shadow: none;
+  background-image: linear-gradient(90deg, var(--accent) calc(var(--fill) - 1px), rgba(245,252,255,.69) calc(var(--fill) + 1px)); }
 .ly.empty { color: var(--dim); filter: none; transform: none; }
 
 /* ---------- 进度 ---------- */
-.progress { margin: 4px 4px 10px; }
-#bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,.18); overflow: hidden; }
-#bar-fill { display: block; height: 100%; width: 0; background: rgba(255,255,255,.9); border-radius: 2px; }
-.times { display: flex; justify-content: space-between; font-size: 14px; color: var(--dim); margin-top: 6px;
+.progress { flex: none; position: relative; margin: 4px 4px 10px; padding-top: 13px; }
+#spectrum { display: block; position: absolute; bottom: 100%; width: 100%; height: min(5.5vh, 48px);
+  opacity: 0; pointer-events: none; transition: opacity .32s; }
+body.playing:not(.still) #spectrum { opacity: 1; }
+body.has-spectrum .lyrics { margin-bottom: min(5.5vh, 48px); }
+#bar { height: 5px; border-radius: 6px; background: rgba(224,243,255,.2); }
+#bar-fill { position: relative; display: block; height: 100%; width: 0; background: var(--accent); border-radius: 5px; }
+#bar-fill::after { content: ''; position: absolute; right: -5px; top: -3px; width: 11px; height: 11px;
+  border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px rgba(116,241,213,.46); }
+.times { display: flex; justify-content: space-between; font-size: 14px; color: var(--dim); margin-top: 8px;
   font-variant-numeric: tabular-nums; }
 
 /* ---------- 控制按钮 ---------- */
@@ -143,7 +175,7 @@ button::-moz-focus-inner { border: 0; }
 .nav-empty small { font-size: 16px; }
 .nav-live { text-align: center; animation: rise .45s var(--ease-out); }
 @keyframes rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
-.turn { width: 190px; height: 190px; margin: 0 auto 10px; border-radius: 40px; background: rgba(20,140,90,.85);
+.turn { width: 190px; height: 190px; margin: 0 auto 10px; border-radius: 40px; background: linear-gradient(145deg,#197d74,#115d68); border: 1px solid rgba(116,241,213,.35);
   display: flex; align-items: center; justify-content: center; box-shadow: 0 16px 40px rgba(0,0,0,.45); }
 .turn img { width: 150px; height: 150px; object-fit: contain; }
 .turn svg { width: 130px; height: 130px; fill: #fff; transition: transform .4s var(--spring); }
@@ -154,7 +186,7 @@ button::-moz-focus-inner { border: 0; }
 /* ---------- 导航插播：灵动岛式展开 ---------- */
 .nav-pill { position: fixed; z-index: 6; left: 50%; top: max(10px, env(safe-area-inset-top));
   display: flex; align-items: center; padding: 10px 18px 10px 10px; border-radius: 28px;
-  background: rgba(8,60,40,.96); box-shadow: 0 12px 30px rgba(0,0,0,.5);
+  background: #0e3f44; border: 1px solid rgba(116,241,213,.45); box-shadow: 0 12px 30px rgba(0,0,0,.5);
   transform: translate(-50%, -140%) scale(.6); opacity: 0;
   transition: transform .42s var(--spring), opacity .25s; }
 .nav-pill.show { transform: translate(-50%, 0) scale(1); opacity: 1; }
@@ -166,25 +198,25 @@ button::-moz-focus-inner { border: 0; }
 /* ---------- 连接界面：雷达波纹 ---------- */
 .offline { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 4; display: flex; flex-direction: column;
   align-items: center; justify-content: center; padding: 0 32px; text-align: center;
-  background: radial-gradient(circle at 50% 42%, rgba(30,60,90,.92), rgba(4,6,10,.97) 70%);
+  background: radial-gradient(circle at 50% 42%, #113440, #08101d 70%);
   opacity: 0; pointer-events: none; transform: scale(1.04); transition: opacity .55s, transform .55s var(--ease-out); }
 .offline.show { opacity: 1; pointer-events: auto; transform: none; }
 .radar { position: relative; width: 220px; height: 220px; margin-bottom: 34px; }
 .radar i { position: absolute; top: 50%; left: 50%; width: 220px; height: 220px; margin: -110px 0 0 -110px;
-  border-radius: 50%; border: 2px solid rgba(127,216,255,.55); opacity: 0;
+  border-radius: 50%; border: 2px solid rgba(116,241,213,.55); opacity: 0;
   animation: ripple 4.2s cubic-bezier(.25,.6,.35,1) infinite; }
 .radar i:nth-child(2) { animation-delay: 1.4s; }
 .radar i:nth-child(3) { animation-delay: 2.8s; }
 @keyframes ripple { 0% { transform: scale(.25); opacity: .9; } 100% { transform: scale(1); opacity: 0; } }
 .radar-phone { position: absolute; top: 50%; left: 50%; width: 76px; height: 76px; margin: -38px 0 0 -38px; fill: #fff;
-  filter: drop-shadow(0 0 14px rgba(127,216,255,.8)); animation: float 4s ease-in-out infinite; }
+  filter: drop-shadow(0 0 14px rgba(116,241,213,.8)); animation: float 4s ease-in-out infinite; }
 @keyframes float { 50% { transform: translateY(-6px); } }
 .off-title { font-size: 28px; font-weight: 700; }
 .off-text { font-size: 17px; color: var(--dim); margin-top: 10px; min-height: 24px; }
 .off-hint { font-size: 14px; color: rgba(255,255,255,.38); margin-top: 26px; line-height: 1.6; }
 /* 连上的瞬间：波纹变绿并加速 */
-.offline.linked .radar i { border-color: #4ade80; animation-duration: 1.8s; }
-.offline.linked .radar-phone { fill: #4ade80; filter: drop-shadow(0 0 22px #4ade80); }
+.offline.linked .radar i { border-color: #74f1d5; animation-duration: 1.8s; }
+.offline.linked .radar-phone { fill: #74f1d5; filter: drop-shadow(0 0 22px #74f1d5); }
 
 /* ---------- 开场动画 ---------- */
 #intro { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 20; background: #03050a;
@@ -198,22 +230,23 @@ body.intro-reveal #pages, body.intro-reveal #topbar { transition: transform .9s 
 
 /* ================= 主题 ================= */
 /* 设置面板里的主题选择 */
-.theme-label { font-size: 15px; color: var(--dim); margin: 4px 0 8px; }
+.theme-label { font-size: 16px; color: var(--fg); font-weight: 600; margin: 20px 0 10px; }
 .themes { display: flex; margin-bottom: 8px; }
-.theme { flex: 1; text-align: center; font-size: 15px; color: var(--dim); padding: 8px 0; border-radius: 14px;
+.theme-grid { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); grid-gap: 8px 3px; }
+.theme { text-align: center; font-size: min(3.4vw,14px); color: var(--dim); padding: 6px 0; border-radius: 14px;
   transition: background .25s, color .25s; }
-.theme + .theme { margin-left: 8px; }
-.theme.on { background: rgba(255,255,255,.12); color: #fff; }
-.sw { display: block; width: 52px; height: 52px; margin: 0 auto 6px; border-radius: 14px; border: 2px solid transparent; }
-.theme.on .sw { border-color: #fff; }
-.sw-flow { background: linear-gradient(135deg, #6a3093, #1d2b64 60%, #f8cdda); }
+.theme.on { color: var(--accent); }
+.sw { display: block; width: min(12vw,58px); height: min(12vw,58px); margin: 0 auto 6px; border-radius: 14px; border: 1px solid var(--stroke); }
+.theme.on .sw { border: 2px solid var(--accent); box-shadow: 0 0 0 3px rgba(116,241,213,.12); }
+.sw-flow { background: linear-gradient(145deg, #171340, #287a95 46%, #8af2dc 52%, #443788 78%); }
 .sw-galaxy { background: radial-gradient(circle at 30% 30%, #fff 0 1px, transparent 2px), radial-gradient(circle at 70% 60%, #fff 0 1px, transparent 2px),
   radial-gradient(circle at 50% 80%, #cde 0 1px, transparent 2px), radial-gradient(circle at 50% 40%, #1b2a55, #02030a); }
 .sw-vinyl { border-radius: 50%; background: radial-gradient(circle, #c33 0 20%, #111 21% 23%, #222 24%, #111 30%, #222 36%, #111 42%, #222 48%, #0a0a0a 100%); }
 .sw-mono { background: #000; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
 
 /* 黑胶：封面变成旋转的圆形唱片，播放时转、暂停时停 */
-body.theme-vinyl .cover { width: min(34vw, 17vh); height: min(34vw, 17vh); border-radius: 50% !important;
+body.theme-vinyl .cover-wrap { padding: 12px; margin-left: 0; }
+body.theme-vinyl .cover { width: min(29vw, 14vh); height: min(29vw, 14vh); border-radius: 50% !important;
   box-shadow: 0 0 0 6px #0b0b0b, 0 0 0 8px #262626, 0 14px 40px rgba(0,0,0,.6); }
 body.theme-vinyl .cover::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 50%;
   background: repeating-radial-gradient(circle, rgba(0,0,0,0) 0 3px, rgba(0,0,0,.18) 4px 5px),
@@ -223,38 +256,37 @@ body.theme-vinyl .cover img { animation: vinylSpin 14s linear infinite; animatio
 body.theme-vinyl.playing .cover img { animation-play-state: running; }
 @keyframes vinylSpin { to { transform: rotate(360deg); } }
 
-/* 星河：歌词带一点冷色光晕 */
-body.theme-galaxy 
 /* 日光：纯黑底超大白字，没有特效，户外最清楚也最省电 */
 body.theme-mono #bg { display: none; }
 body.theme-mono { background: #000; }
 body.theme-mono .ly { font-size: 30px; color: #6b6b6b; filter: none; transform: none; text-shadow: none; }
 body.theme-mono .ly.cur { color: #fff; font-weight: 800; }
-body.theme-mono .ly.cur.karaoke .lt { background-image: linear-gradient(90deg, #fff calc(var(--p, 0) * 100%), #8a8a8a calc(var(--p, 0) * 100% + 4%)); }
 body.theme-mono .title { font-size: 28px; }
-body.theme-mono body.theme-mono body.theme-mono .conn, body.theme-mono .gear { background: #1c1c1c; }
+body.theme-mono .conn:not(.needupd), body.theme-mono .gear { background: #1c1c1c; }
 
 body.theme-mono .cover { box-shadow: none; }
 
 /* 新主题色块 */
-.theme.ghost { visibility: hidden; }
+
 .themes + .themes { margin-top: 4px; }
 .sw-halo { background: radial-gradient(circle at 30% 35%, rgba(255,180,120,.9), transparent 35%), radial-gradient(circle at 70% 65%, rgba(140,160,255,.9), transparent 38%), #120d1a; }
 .sw-planet { background: radial-gradient(circle at 60% 40%, #ffd28a 0 18%, transparent 19%), radial-gradient(ellipse 70% 18% at 60% 42%, transparent 60%, rgba(255,255,255,.7) 62%, transparent 70%), #070a14; }
-.sw-tunnel { background: repeating-radial-gradient(circle at 50% 50%, rgba(127,216,255,.9) 0 2px, transparent 3px 9px), #02030a; }
-.seg .lmode { flex: 1; text-align: center; padding: 10px 0; border-radius: 12px; font-size: 16px; color: var(--dim); background: rgba(255,255,255,.05); }
+.sw-tunnel { background: repeating-radial-gradient(circle at 50% 50%, rgba(116,241,213,.9) 0 2px, transparent 3px 9px), #02030a; }
+.seg .lmode { flex: 1; min-height: 46px; text-align: center; padding: 10px 0; border-radius: 12px; font-size: 16px; color: var(--dim); background: rgba(255,255,255,.05); }
 .seg .lmode + .lmode { margin-left: 8px; }
-.seg .lmode.on { background: rgba(255,255,255,.92); color: #000; }
+.seg .lmode.on { background: var(--accent); color: #05211f; font-weight: 700; }
+.seg .lmode:disabled { opacity: .45; }
+body.still .cover img { animation-play-state: paused !important; }
 #bg { transform-origin: 50% 45%; will-change: transform; }
 
 /* ===== 舞台歌词：中间一句大字发光，新句从下方带模糊浮上来，旧句向上淡出，下一句淡淡预告 ===== */
 body.lyric-stage .ly { text-align: center; transform-origin: center; opacity: 0; font-size: 24px;
-  transform: translateY(18px) scale(.9); filter: blur(6px);
-  transition: opacity .5s, transform .6s var(--ease-out), filter .5s, color .4s; }
-body.lyric-stage .ly.past { opacity: 0; transform: translateY(-22px) scale(.92); filter: blur(4px); }
-body.lyric-stage .ly.next { opacity: .5; transform: none; filter: blur(.5px); }
+  transform: translateY(12px) scale(.96);
+  transition: opacity .28s, transform .38s var(--ease-out), color .25s; }
+body.lyric-stage .ly.past { opacity: 0; transform: translateY(-14px) scale(.96); }
+body.lyric-stage .ly.next { opacity: .8; color: rgba(255,255,255,.63); transform: none; filter: none; }
 body.lyric-stage .ly.cur { opacity: 1; font-size: 34px; font-weight: 800; transform: none; filter: none;
-  text-shadow: 0 0 24px rgba(255,255,255,.45), 0 0 4px rgba(255,255,255,.6); }
+  text-shadow: 0 0 19px rgba(91,239,216,.22), 0 2px 4px rgba(0,0,0,.4); }
 body.lyric-stage .ly.empty { opacity: 1; filter: none; transform: none; }
 
 /* 已停止自动重连：波纹静止变灰，显示重新连接按钮 */
@@ -265,9 +297,6 @@ body.lyric-stage .ly.empty { opacity: 1; filter: none; transform: none; }
 /* 播放器实时歌词（网易云搜不到时的兜底）：换句时轻轻浮入 */
 .ly.live { animation: liveIn .45s var(--ease-out); }
 @keyframes liveIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-
-/* 舞台歌词辉光随节拍脉冲（与镜头同一个事件驱动） */
-body.lyric-stage .ly.cur { text-shadow: 0 0 calc(18px + var(--beat, 0) * 26px) rgba(255,255,255,calc(.35 + var(--beat, 0) * .4)), 0 0 4px rgba(255,255,255,.6); }
 
 /* 已停止自动重连：只留手机 + 红色斜杠 + “未连接” + 重新连接按钮 */
 .radar-slash { position: absolute; top: 50%; left: 50%; width: 92px; height: 92px; margin: -46px 0 0 -46px;
@@ -293,6 +322,12 @@ body.lyric-stage .ly.cur { text-shadow: 0 0 calc(18px + var(--beat, 0) * 26px) r
 #gl { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; display: none; }
 body.gl-on #gl { display: block; }
 body.gl-on #bg { display: none; }
+/* 星尘采样自封面，白色封面在叠加混合下会淹没文字。隔开前景与高亮粒子。 */
+body.gl-on::before, body.theme-tunnel::before {
+  content: ''; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 1;
+  pointer-events: none; background: linear-gradient(#040b1973, #040b1926 32%, #040b194d 62%, #040b198c);
+}
+body.theme-dust::before { background: linear-gradient(#040b19a8, #040b198c 36%, #040b19a3 62%, #040b19c2); }
 .sw-dust { background: radial-gradient(circle at 50% 50%, rgba(255,255,255,.9) 0 1px, transparent 2px) 0 0/6px 6px, linear-gradient(135deg, #b0457a, #3a4cc8); }
 .sw-nebula { background: radial-gradient(ellipse at 50% 50%, #000 0 18%, transparent 19%), repeating-radial-gradient(circle at 50% 50%, rgba(160,140,255,.9) 0 1px, transparent 2px 6px), #050612; }
 .sw-rain { background: repeating-linear-gradient(100deg, transparent 0 6px, rgba(150,200,255,.7) 7px, transparent 8px 14px), linear-gradient(#2a0b3a, #07040c); }
@@ -300,13 +335,16 @@ body.gl-on #bg { display: none; }
 /* 省电：看不见的东西不播放动画 */
 .offline:not(.show) .radar i, .offline:not(.show) .radar-phone, .offline:not(.show) .spinner { animation: none !important; }
 .cover.loaded .cover-ph { animation: none; display: none; }
+.cover.loaded img:not(.show) + .cover-ph { display: flex; opacity: 1; align-items: center; justify-content: center;
+  background: linear-gradient(145deg, rgba(255,255,255,.16), rgba(255,255,255,.04)); }
+.cover.loaded img:not(.show) + .cover-ph::after { content: '♫'; font-size: 36px; color: rgba(255,255,255,.72); }
 .sheet:not(.show) * { animation: none !important; }
 
 /* 设置面板内容多：限制高度并允许上下滚动 */
 .sheet-card { max-height: 88vh; overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
 
 /* 歌词时间微调 */
-.seg.offset .lmode { font-size: 15px; }
+.seg.offset .lmode { border: 0; font-size: 15px; }
 .seg.offset .off-val { flex: .7; background: rgba(255,255,255,.12); color: #fff; font-variant-numeric: tabular-nums; }
 
 /* 外文歌的中文翻译：跟在原句下面，小一号、淡一些；当前句的翻译亮起来 */
@@ -321,21 +359,6 @@ body.theme-mono .ly .tr { color: inherit; }
 .player img { width: 36px; height: 36px; border-radius: 9px; margin-right: 10px; }
 .player:active { transform: scale(.95); background: rgba(255,255,255,.18); }
 .player.busy { opacity: .6; }
-
-/* 主手机音量：平时一根细条，手指按上去平滑变成粗胶囊（Apple Music 式），两端小喇叭/大喇叭，不显示数字 */
-.volume { display: flex; align-items: center; margin-top: 14px; padding: 0 2px; }
-.volume.hidden { display: none; }
-.vol-ico { width: 22px; height: 22px; flex: none; fill: rgba(255,255,255,.55); transition: fill .25s; }
-.vol-ico .w { fill: none; stroke: rgba(255,255,255,.55); stroke-width: 1.8; stroke-linecap: round; transition: stroke .25s; }
-.vol-track { flex: 1; position: relative; height: 48px; margin: 0 12px; touch-action: none; }
-.vol-track::before, .vol-track i { content: ''; position: absolute; left: 0; top: 50%; height: 8px; margin-top: -4px; border-radius: 999px;
-  transition: height .32s var(--ease-out), margin-top .32s var(--ease-out); }
-.vol-track::before { right: 0; background: rgba(255,255,255,.16); }
-.vol-track i { width: 0; min-width: 8px; background: rgba(255,255,255,.92); transition: width .14s linear, height .32s var(--ease-out), margin-top .32s var(--ease-out); }
-.volume.active .vol-track::before, .volume.active .vol-track i { height: 30px; margin-top: -15px; }
-.volume.active .vol-ico { fill: #fff; }
-.volume.active .vol-ico .w { stroke: #fff; }
-body.theme-mono .vol-track::before { background: #2a2a2a; }
 
 /* 按副屏实体音量键：屏幕右侧（音量键旁）滑出竖向胶囊，由下往上填充（iOS / 安卓 12 式） */
 .vol-hud { position: fixed; z-index: 7; right: 14px; top: 50%; width: 54px; height: 210px; margin-top: -105px; border-radius: 27px; overflow: hidden;
@@ -362,51 +385,105 @@ body.lyric-stage .ly-dots i { margin: 0 6px; }
 .meta.loading .title::before { width: 64%; height: 26px; }
 .meta.loading .artist::before { width: 40%; height: 16px; margin-top: 6px; }
 
-/* 歌单按钮（歌名右侧）和歌单面板 */
-.lib-btn { flex: none; width: 46px; height: 46px; margin-left: 8px; border: 0; border-radius: 23px; background: var(--glass); color: #fff; }
-.lib-btn svg, .lib-back svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.lib-btn:active { transform: scale(.92); }
-.lib-card { display: flex; flex-direction: column; max-height: 82vh; }
-.lib-head { display: flex; align-items: center; }
-.lib-head .sheet-title { margin-bottom: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lib-back { flex: none; width: 40px; height: 40px; margin: 0 6px 0 -8px; border: 0; background: none; color: #fff; }
-.lib-back.hidden { display: none; }
-.lib-list { flex: 1 1 auto; min-height: 120px; overflow-y: auto; margin: 10px -4px 0; padding: 0 4px; -webkit-overflow-scrolling: touch; }
-.lib-h { font-size: 14px; color: var(--dim); margin: 16px 0 4px; }
-.lib-item { position: relative; padding: 13px 28px 13px 2px; border-bottom: 1px solid rgba(255,255,255,.06); }
-.lib-item:active { background: rgba(255,255,255,.06); }
-.lib-t { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lib-s { font-size: 14px; color: var(--dim); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lib-item.on .lib-t { font-weight: 700; color: #fff; }
-.lib-item.on::before { content: ''; position: absolute; left: -10px; top: 50%; width: 4px; height: 22px; margin-top: -11px; border-radius: 2px; background: #fff; }
-.lib-item.folder::after { content: ''; position: absolute; right: 8px; top: 50%; width: 9px; height: 9px; margin-top: -5px;
-  border-top: 2px solid rgba(255,255,255,.5); border-right: 2px solid rgba(255,255,255,.5); transform: rotate(45deg); }
-.lib-note { padding: 18px 2px; color: var(--dim); font-size: 16px; line-height: 1.5; }
-
-/* 控制区（Apple Music 式）：白色图标、无底板，按下时出现圆形高亮 */
+/* 三键布局，以实心圆区分播放键。 */
 .controls { display: flex; justify-content: center; align-items: center; margin: 2px 0 0; }
 .ctl { position: relative; flex: none; width: 86px; height: 78px; margin: 0 10px; border: 0; background: none; color: #fff; }
 .ctl svg { position: relative; width: 40px; height: 40px; fill: #fff; transition: transform .2s var(--ease-out); }
-.ctl.play svg { width: 58px; height: 58px; }
+.ctl.play svg { width: 42px; height: 42px; fill: #081821; }
+.ctl.play::before { background: var(--accent); box-shadow: 0 5px 28px rgba(70,220,213,.19); opacity: 1; transform: none; }
 .ctl::before { content: ''; position: absolute; left: 50%; top: 50%; width: 74px; height: 74px; margin: -37px 0 0 -37px; border-radius: 50%;
   background: rgba(255,255,255,.14); opacity: 0; transform: scale(.6); transition: opacity .2s, transform .25s var(--ease-out); }
 .ctl:active::before { opacity: 1; transform: none; }
 .ctl:active svg { transform: scale(.88); }
-.times { font-size: 12px; font-variant-numeric: tabular-nums; }
-/* 底部小图标 */
-.tools { display: flex; justify-content: space-between; margin: 2px 6px 0; }
+
+/* 歌名旁的按钮 */
 .tool { width: 48px; height: 44px; border: 0; background: none; color: rgba(255,255,255,.6); }
 .tool svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tool:active { color: #fff; }
-body.lyric-stage #lyr-btn { color: #fff; }
+body.lyric-stage #lyr-btn { color: var(--accent); }
 
 /* 歌词样式按钮：照 QQ 音乐，圆角方框里一个“词”字（之前的对话气泡容易被看成评论） */
-.tool .ci { display: inline-block; width: 24px; height: 24px; line-height: 20px; border: 1.8px solid currentColor; border-radius: 6px;
-  font-size: 13px; font-weight: 600; text-align: center; box-sizing: border-box; }
+.tool .ci { display: inline-block; width: 31px; height: 31px; line-height: 27px; border: 1.5px solid currentColor; border-radius: 9px;
+  font-size: 16px; font-weight: 600; text-align: center; box-sizing: border-box; }
 
-.diag { font-size: 14px; line-height: 1.6; color: var(--dim); padding: 4px 2px 10px; font-variant-numeric: tabular-nums; }
+.diag { font-size: 14px; line-height: 1.72; color: var(--dim); padding: 12px; background: rgba(0,0,0,.18); border-radius: 14px; font-variant-numeric: tabular-nums; white-space: pre-line; }
+
+/* 横放手机时，封面和歌名在左，歌词独占右列。整页滑动仍由 track 处理。 */
+@media (orientation: landscape) and (max-height: 600px) {
+  #topbar { padding: max(8px, env(safe-area-inset-top)) 18px 4px; }
+  .clock { flex-direction: row; align-items: center; }
+  #clock { font-size: 32px; }
+  .clock .alarm { margin: 0 0 0 14px; font-size: 15px; }
+  .page-music {
+    --head: calc(max(8px, env(safe-area-inset-top)) + 48px);
+    display: grid; grid-template-columns: minmax(222px, 35%) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) 64px;
+    padding: var(--head) 18px max(6px, env(safe-area-inset-bottom));
+  }
+  .sources { position: absolute; top: var(--head); left: 18px; z-index: 1; width: calc(35% - 12px); }
+  .chip { font-size: 14px; min-height: 34px; padding: 5px 7px; }
+  .chip + .chip { margin-left: 4px; }
+  .track-vp { grid-area: 1 / 1 / 2 / 3; }
+  .track { flex-direction: row; }
+  .now { width: 35%; min-width: 0; flex-direction: column; justify-content: center; position: relative; margin: 0; }
+  .cover-wrap { margin-left: 0; }
+  .sources:not(:empty) + .track-vp .now { padding-top: 36px; }
+  .cover { width: min(24vh, 128px); height: min(24vh, 128px); }
+  body.theme-vinyl .cover { width: min(22vh, 120px); height: min(22vh, 120px); }
+  .meta { flex: none; width: 100%; text-align: center; margin: 10px 0 0; }
+  .title, body.theme-mono .title { font-size: 21px; }
+  .artist { font-size: 15px; }
+  #lyr-btn { position: absolute; right: 0; top: 36%; }
+  .lyrics { min-width: 0; margin: 0 6px 0 22px; }
+  .ly, body.theme-mono .ly { font-size: 23px; padding: 6px 4px; }
+  body.lyric-stage .ly.cur { font-size: 29px; }
+  .controls { grid-area: 2 / 1; margin: 0; }
+  .ctl { width: 32%; height: 60px; margin: 0; }
+  .ctl svg { width: 32px; height: 32px; }
+  .ctl.play svg { width: 34px; height: 34px; }
+  .ctl::before { width: 54px; height: 54px; margin: -27px 0 0 -27px; }
+  .progress { grid-area: 2 / 2; align-self: center; margin: 14px 8px 0 22px; padding-top: 4px; }
+  #spectrum { height: 26px; bottom: calc(100% + 2px); }
+  body.has-spectrum .lyrics { margin-bottom: 0; }
+  .page-nav { padding: 58px 32px 12px; }
+  .nav-live { display: grid; grid-template-columns: 32% 68%; align-items: center; }
+  .turn { width: 38vh; height: 38vh; grid-row: 1 / 4; border-radius: 25%; }
+  .turn svg, .turn img { width: 75%; height: 75%; }
+  .nav-dist { font-size: min(15vh,64px); }
+  .nav-road { font-size: 6vh; }
+  .nav-sub { font-size: 4.5vh; }
+  .radar { margin: 0; transform: scale(.7); height: 146px; }
+  .reconnect { width: 50%; margin-top: 12px; }
+  .sheet-card { max-height: 96vh; }
+  .sheet-head { padding: 6px 0; }
+  .sheet-card .theme-label { margin-top: 12px; }
+  .sw { width: 45px; height: 45px; }
+  .clock { max-width: 50%; }
+  .alarm { overflow: hidden; text-overflow: ellipsis; }
+}
 
 /* 歌名行右侧的“词”按钮（切换列表 / 舞台歌词） */
 .now .tool { flex: none; margin-left: 6px; align-self: center; }
 /* 控制区是页面最下面一排：留出底部手势条的空间 */
-.page-music .controls { margin-bottom: 18px; }
+.page-music .controls { margin-bottom: max(4px, env(safe-area-inset-bottom)); }
+@media (max-width: 360px) {
+  #topbar { padding-left: 14px; padding-right: 14px; }
+  .conn { padding-left: 9px; padding-right: 9px; font-size: 13px; }
+  #clock { font-size: 40px; }
+  .page { padding-left: 15px; padding-right: 15px; }
+  .chip { padding: 5px 8px; font-size: 14px; }
+  .ctl { width: 30%; margin: 0 1%; }
+  .sheet-card { padding-left: 14px; padding-right: 14px; }
+  .title { font-size: 22px; }
+  .artist { font-size: 15px; }
+}
+@media (orientation: portrait) and (max-height: 670px) {
+  .page-music { padding-top: 88px; padding-bottom: 9px; }
+  #clock { font-size: 36px; }
+  .now { margin: 2px 0 5px; }
+  .ly { font-size: 21px; padding: 5px 4px; }
+  body.lyric-stage .ly.cur { font-size: 27px; }
+  .ctl { height: 64px; }
+  .ctl::before { width: 58px; height: 58px; margin: -29px 0 0 -29px; }
+  .progress { margin-bottom: 2px; }
+}
