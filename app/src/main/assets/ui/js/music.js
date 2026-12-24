@@ -7,6 +7,7 @@
   var clock = new PL.PlaybackClock(), dur = 0, playing = false;
   var lines = [], curLine = -2, lyricEls = [];
   var trackKey = null, metaTimer, artRequest = 0, trackDuration = 0;
+  var hostArt = '', pendingArt = '';
 
   var PLAY = 'M7.5 4.6v14.8L20 12z', PAUSE = 'M6.5 4.5h3.8v15H6.5zM13.7 4.5h3.8v15h-3.8z';
 
@@ -54,14 +55,17 @@
 
   function render(s) {
     fixCarLyrics(s);
+    var oldArt = hostArt;
+    hostArt = PL.resolveCover(hostArt, s);
     document.body.classList.toggle('no-player', !!s.none);
     $('cover-wrap').disabled = !!s.none;
     $('lyr-btn').disabled = !!s.none;
+    document.querySelectorAll('.controls button').forEach(function (b) { b.disabled = !!s.none; });
     if (s.none) {
       clearTimeout(metaTimer);
       document.querySelector('.meta').classList.remove('swap', 'loading');
-      if (st) PL.bg.setCover(null);
-      artRequest++; $('cover-img').classList.remove('show'); $('cover').classList.add('loaded');
+      if (st || oldArt || !$('cover').classList.contains('loaded')) clearArt();
+      history = []; forward = [];
       st = null; dur = 0; clock.set(0, performance.now(), 0); setPlaying(false);
       resetSync(); showDiag(); renderSources(s);
       $('title').textContent = '主手机没有在播放'; $('artist').textContent = '点一个，主手机直接开播';
@@ -93,13 +97,11 @@
       }, 180);
       // 换来源时，两个播放器可能正好有同名歌曲。不能按歌名沿用上一份时间轴。
       lyricSrc = ''; setLines([], s);
-      // 封面：先显示占位，等新图
-      if (!s.art && !(s.hasArt && $('cover-img').classList.contains('show'))) $('cover').classList.remove('loaded');
-      artRequest++;
     }
-    if (s.art) setArt(s.art);
-    else if (s.hasArt === false && (changed || $('cover-img').classList.contains('show'))) {
-      artRequest++; $('cover-img').classList.remove('show'); $('cover').classList.add('loaded'); PL.bg.setCover(null);
+    if (hostArt) {
+      if (changed || newTrack || oldArt !== hostArt || !$('cover-img').classList.contains('show')) setArt(hostArt);
+    } else if (changed || oldArt || pendingArt || $('cover-img').classList.contains('show')) {
+      clearArt();
     }
 
     dur = Math.max(0, s.duration || 0);
@@ -134,15 +136,31 @@
     recenter(false);
   }
 
+  function clearArt() {
+    artRequest++; pendingArt = '';
+    $('cover-img').classList.remove('show'); $('cover-img').removeAttribute('src');
+    $('cover').classList.add('loaded');
+    PL.bg.setCover(null);
+  }
+
   function setArt(b64) {
-    var request = ++artRequest;
-    var img = $('cover-img'), nimg = new Image(), src = 'data:image/jpeg;base64,' + b64;
-    if (img.src === src && img.classList.contains('show')) { $('cover').classList.add('loaded'); return; }
+    if (pendingArt === b64) return;
+    var request = ++artRequest, img = $('cover-img'), src = 'data:image/jpeg;base64,' + b64;
+    pendingArt = '';
+    if (img.src === src) {
+      img.classList.add('show'); $('cover').classList.add('loaded');
+      return;
+    }
+    pendingArt = b64;
+    var nimg = new Image();
+    if (!img.classList.contains('show')) $('cover').classList.remove('loaded');
+    nimg.onerror = function () { if (request === artRequest) clearArt(); };
     nimg.onload = function () {
       if (request !== artRequest) return;
       img.classList.remove('show');
       setTimeout(function () {
         if (request !== artRequest) return;
+        pendingArt = '';
         img.src = nimg.src; img.classList.add('show');
         $('cover').classList.add('loaded');
         PL.bg.setCover(nimg);
@@ -221,6 +239,7 @@
   });
 
   function setLines(ls, s) {
+    playersSig = '';
     lines = ls; curLine = -2; activeWords = null;
     clearTimeout(recenterTimer); userScrollUntil = 0; lyricOffset = 0;
     var inner = $('lyrics-inner'); inner.innerHTML = ''; lyricEls = []; clearGap(inner);
@@ -492,6 +511,7 @@
   function bindButtons() {
     document.querySelectorAll('.controls button').forEach(function (b) {
       b.addEventListener('click', function () {
+        if (!st) return;
         var c = b.dataset.cmd, v = b.dataset.v ? parseInt(b.dataset.v, 10) : 0;
         if (c === 'toggle') {
           clock.set(nowPos(), performance.now(), playing ? 0 : ((st && st.speed) || 1));
@@ -505,7 +525,7 @@
     $('bar').parentNode.addEventListener('click', function (e) {
       if (!dur) return;
       var r = $('bar').getBoundingClientRect(), f = (e.clientX - r.left) / r.width;
-      if (Math.abs(e.clientY - r.top - r.height / 2) > 20) return;
+      if (Math.abs(e.clientY - r.top - r.height / 2) > 24) return;
       if (f < 0 || f > 1) return;
       seek(dur * f);
     });
@@ -554,7 +574,7 @@
     g.classList.add('on');
   }
   function dragTrack(dx) {
-    if (swiping) return;
+    if (!st || swiping) return;
     var dir = dx < 0 ? 'next' : 'prev';
     if (dir !== ghostDir) { ghostDir = dir; fillGhost(neighbor(dir)); }
     setX(dx, dir, false);
@@ -566,6 +586,7 @@
   }
   /** 把一首歌的内容直接放到当前页（info 为空 = 骨架页，等主手机发来新歌） */
   function applyInfo(info) {
+    artRequest++; pendingArt = '';
     var meta = document.querySelector('.meta'), img = $('cover-img');
     meta.classList.remove('swap');
     meta.classList.toggle('loading', !info);
@@ -579,16 +600,18 @@
     } else { trackKey = null; lyricSrc = ''; setLines([], null); }
   }
   function commit(dir) {
-    if (swiping) return;
+    if (!st || swiping) return;
     swiping = true;
     var info = neighbor(dir), cur = snapshot(), W = $('track-vp').clientWidth;
     if (ghostDir !== dir) { ghostDir = dir; fillGhost(info); setX(0, dir, false); void $('track').offsetWidth; }
     PL.send({ t: 'cmd', c: dir });       // 先发命令，主手机在动画期间就开始换歌
     setX(dir === 'next' ? -W : W, dir, true);
     setTimeout(function () {
-      if (dir === 'prev') { if (history.length) history.pop(); if (cur.key) forward.push(cur); }
-      else { if (forward.length && info === forward[forward.length - 1]) forward.pop(); remember(cur); }
-      if (trackKey === cur.key) applyInfo(info); // 新歌在动画期间已经到了、画好了，就别再用预载内容覆盖
+      if (st) {
+        if (dir === 'prev') { if (history.length) history.pop(); if (cur.key) forward.push(cur); }
+        else { if (forward.length && info === forward[forward.length - 1]) forward.pop(); remember(cur); }
+        if (trackKey === cur.key) applyInfo(info); // 新歌在动画期间已经到了、画好了，就别再用预载内容覆盖
+      }
       // 无动画地回到原位：此时当前页的内容已经是旁边那页的内容，看不出跳变
       $('track').classList.remove('sliding'); $('track').style.transform = '';
       $('track-ghost').classList.remove('on', 'sliding'); ghostDir = null;
@@ -671,7 +694,10 @@
 
   PL.on('state', render);
   PL.on('conn', function (m) {
-    if (m.up || !playing) return;
+    if (m.up) return;
+    hostArt = ''; pendingArt = ''; artRequest++;
+    history = []; forward = [];
+    if (!playing) return;
     clock.set(nowPos(), performance.now(), 0);
     setPlaying(false); lastLive = '';
   });

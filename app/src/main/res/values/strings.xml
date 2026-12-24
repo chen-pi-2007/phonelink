@@ -20,6 +20,7 @@
     <string name="test_stop">停止</string>
     <string name="test_play_tone">播放测试音</string>
     <string name="test_stop_tone">停止测试音</string>
+    <string name="test_tone_failed">测试音播放失败，请检查音频输出</string>
     <string name="test_idle">未开始</string>
     <string name="test_summary">%1$s　·　有声帧 %2$d / %3$d</string>
     <string name="test_low_os">播放捕获需要 Android 10 或更高版本</string>

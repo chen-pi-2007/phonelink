@@ -6,10 +6,14 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
+import android.media.AudioFormat;
+import android.media.AudioRecord;
+import android.os.Looper;
 import android.view.View;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -19,14 +23,21 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.Test;
+import org.json.JSONObject;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowAudioRecord;
+import org.robolectric.shadows.ShadowAudioTrack;
+import org.robolectric.util.ReflectionHelpers;
 
 /** 在电脑渲染应用资源，所有音频状态均由测试注入。 */
 @RunWith(RobolectricTestRunner.class)
@@ -134,5 +145,117 @@ public class InterfaceTest {
         service.onDestroy();
         assertFalse(CaptureService.active);
         assertEquals("没有授权数据", CaptureService.status);
+    }
+
+    @Test public void pageReadyRestoresCoverAndLatestPositionOnlyWithinOneConnection() throws Exception {
+        DisplaySnapshot session = new DisplaySnapshot();
+        assertNull(session.replay());
+        session.accept(new JSONObject().put("hasArt", true).put("art", "A").put("pos", 1000));
+        JSONObject delta = new JSONObject().put("hasArt", true).put("pos", 5000).put("localAt", 90);
+        session.accept(delta);
+        JSONObject replay = new JSONObject(session.replay());
+        assertEquals("A", replay.getString("art"));
+        assertEquals(5000, replay.getInt("pos"));
+        assertEquals(90, replay.getInt("localAt"));
+        assertFalse(delta.has("art"));
+        session.accept(new JSONObject().put("hasArt", false));
+        session.accept(delta);
+        assertFalse(new JSONObject(session.replay()).has("art"));
+        session.accept(new JSONObject().put("art", "B"));
+        session.accept(new JSONObject().put("none", true));
+        session.accept(delta);
+        assertFalse(new JSONObject(session.replay()).has("art"));
+        DisplaySnapshot other = new DisplaySnapshot();
+        other.accept(delta);
+        assertFalse(new JSONObject(other.replay()).has("art"));
+    }
+
+    @Test public void captureStopsOnExitButSurvivesSwitchingToThePlayer() {
+        var controller = Robolectric.buildActivity(BeatTestActivity.class).setup();
+        BeatTestActivity a = controller.get();
+        var app = Shadows.shadowOf(a.getApplication());
+        CaptureService.active = true;
+        try {
+            controller.pause().stop();
+            assertNull("切换到播放器取样时不应停止捕获", app.getNextStoppedService());
+            controller.restart().start().resume();
+            Configuration config = new Configuration(a.getResources().getConfiguration());
+            config.orientation = Configuration.ORIENTATION_LANDSCAPE;
+            config.screenWidthDp = 844;
+            config.screenHeightDp = 390;
+            controller.configurationChange(config);
+            assertSame("旋转不应重建测试页", a, controller.get());
+            assertNull(app.getNextStoppedService());
+            a.findViewById(R.id.test_back).performClick();
+            controller.pause().stop().destroy();
+            Intent stopped = app.getNextStoppedService();
+            assertNotNull("退出测试页应停止捕获", stopped);
+            assertEquals(CaptureService.class.getName(), stopped.getComponent().getClassName());
+        } finally {
+            CaptureService.active = false;
+        }
+    }
+
+    @Test public void rapidToneRestartIgnoresStaleFailureAndResetsButton() throws Exception {
+        // 让模拟输出在 play 时直接失败，不写入任何音频数据。
+        ShadowAudioTrack.enableIllegalStateOnPlay(true);
+        var controller = Robolectric.buildActivity(BeatTestActivity.class).setup();
+        BeatTestActivity a = controller.get();
+        TextView toggle = a.findViewById(R.id.test_tone);
+        try {
+            toggle.performClick();
+            Thread first = ReflectionHelpers.getField(a, "toneThread");
+            toggle.performClick();
+            toggle.performClick();
+            Thread second = ReflectionHelpers.getField(a, "toneThread");
+            assertNotSame(first, second);
+            first.join(2500);
+            second.join(2500);
+            assertFalse(first.isAlive());
+            assertFalse(second.isAlive());
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertNull(ReflectionHelpers.getField(a, "toneThread"));
+            assertEquals("播放测试音", toggle.getText().toString());
+        } finally {
+            controller.pause().stop().destroy();
+            ShadowAudioTrack.enableIllegalStateOnPlay(false);
+        }
+    }
+
+    @Test public void failedCaptureReadExitsInsteadOfRetryingForever() throws Exception {
+        CaptureService service = Robolectric.buildService(CaptureService.class).create().get();
+        AtomicInteger calls = new AtomicInteger();
+        CountDownLatch error = new CountDownLatch(1);
+        ShadowAudioRecord.setSource(new ShadowAudioRecord.AudioRecordSource() {
+            @Override public int readInShortArray(short[] data, int off, int size, boolean block) {
+                int attempt = calls.incrementAndGet();
+                if (attempt == 1) return 0;
+                error.countDown();
+                return AudioRecord.ERROR_DEAD_OBJECT;
+            }
+        });
+        try {
+            AudioRecord fake = new AudioRecord.Builder()
+                    .setAudioFormat(new AudioFormat.Builder().setSampleRate(16000)
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setChannelMask(AudioFormat.CHANNEL_IN_MONO).build())
+                    .setBufferSizeInBytes(16000).build();
+            ReflectionHelpers.setField(service, "rec", fake);
+            CaptureService.active = true;
+            service.startReading();
+            assertTrue(error.await(3, TimeUnit.SECONDS));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+            while (CaptureService.active && System.nanoTime() < deadline) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle();
+                Thread.yield();
+            }
+            assertEquals(2, calls.get());
+            assertFalse(CaptureService.active);
+            assertTrue(CaptureService.status.contains("读取失败"));
+            assertTrue(Shadows.shadowOf(service).isStoppedBySelf());
+        } finally {
+            service.onDestroy();
+            ShadowAudioRecord.clearSource();
+        }
     }
 }

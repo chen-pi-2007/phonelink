@@ -65,7 +65,7 @@ public class DisplayActivity extends Activity {
     private long basePos, baseAt, duration;
     private float speed = 1f;
     private boolean playing, userSeeking;
-    private JSONObject last;
+    private volatile DisplaySnapshot snapshot = new DisplaySnapshot();
 
     @Override
     protected void onCreate(Bundle b) {
@@ -249,7 +249,8 @@ public class DisplayActivity extends Activity {
                 webReady = true;
                 pushConn();
                 if (!connected) return;
-                if (last != null) toWeb(last.toString());
+                String state = snapshot.replay();
+                if (state != null) toWeb(state);
                 // 蓝牙常比网页先就绪：歌词和导航也要补发，否则这首歌一直“暂无歌词”
                 if (lastLyricsRaw != null) toWeb(lastLyricsRaw);
                 if (lastNavRaw != null) toWeb(lastNavRaw);
@@ -291,7 +292,6 @@ public class DisplayActivity extends Activity {
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
 
     private void render(JSONObject o) {
-        last = o;
         renderSources(o);
         if (o.optBoolean("none")) {
             playing = false;
@@ -301,6 +301,7 @@ public class DisplayActivity extends Activity {
             titleView.setText("主手机没有在播放");
             artistView.setText("");
             extraView.setText("");
+            artView.setImageDrawable(null);
             return;
         }
         statusView.setText("已连接 · " + o.optString("app"));
@@ -442,7 +443,7 @@ public class DisplayActivity extends Activity {
                     if (!userSeeking) seek.setProgress((int) (pos * 1000 / duration));
                     timeView.setText(fmt(pos) + " / " + fmt(duration));
                 } else {
-                    timeView.setText(last == null ? "" : fmt(pos));
+                    timeView.setText(snapshot.isEmpty() ? "" : fmt(pos));
                 }
             }
             updateKeepScreenOn();
@@ -574,10 +575,12 @@ public class DisplayActivity extends Activity {
                     failingSince = 0;
                     lastRxAt = SystemClock.elapsedRealtime();
                     setStatus("已连接 " + dev.getName());
-                    connected = true;
+                    DisplaySnapshot session = new DisplaySnapshot();
+                    snapshot = session;
                     lastLyricsRaw = null;
                     lastNavRaw = null;
                     connName = dev.getName();
+                    connected = true;
                     ui.post(this::pushConn);
                     JSONObject hello = new JSONObject();
                     hello.put("t", "hello");
@@ -614,13 +617,20 @@ public class DisplayActivity extends Activity {
                                 }
                                 o.put("localAt", timing.localTime(o.optLong("posAt", -1), lastRxAt));
                                 o.put("clockRtt", timing.roundTrip(lastRxAt));
+                                final String raw = o.toString();
+                                ui.post(() -> {
+                                    if (client != s || !running) return;
+                                    session.accept(o);
+                                    toWeb(raw);
+                                    render(o);
+                                });
+                                continue;
                             }
-                            final String raw = "state".equals(t) ? o.toString() : line;
+                            final String raw = line;
                             if ("lyrics".equals(t)) lastLyricsRaw = raw;
                             else if ("nav".equals(t)) lastNavRaw = o.optBoolean("end") ? null : raw;
                             if (!"chunk".equals(t)) ui.post(() -> toWeb(raw));
-                            if ("state".equals(t)) ui.post(() -> render(o));
-                            else if ("nav".equals(t)) ui.post(() -> renderNav(o));
+                            if ("nav".equals(t)) ui.post(() -> renderNav(o));
                             else onUpdatePacket(t, o);
                         } catch (Exception ignored) {}
                     }

@@ -14,12 +14,12 @@ import android.media.AudioRecord;
 import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
+import android.os.SystemClock;
 
-/**
- * 系统“音频播放捕获”：用户同意一次录屏授权后，会话一直挂着；
- * 只在需要时读取声音算音量（律动），平时不读，几乎不耗电。
- */
+/** 音频测试页的播放捕获对照。生产环境的副屏律动单独使用 BeatSource。 */
 public class CaptureService extends Service {
     static volatile float level;        // 最近一帧音量 0..1
     static volatile long frames, nonZero;
@@ -35,11 +35,12 @@ public class CaptureService extends Service {
     @SuppressLint("MissingPermission")
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (reading) return START_NOT_STICKY;
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("capture", "律动捕获", NotificationManager.IMPORTANCE_MIN));
         Notification n = new Notification.Builder(this, "capture")
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-                .setContentTitle("律动捕获会话已挂起")
+                .setContentTitle("音频测试正在读取播放电平")
                 .build();
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(3, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
@@ -78,7 +79,7 @@ public class CaptureService extends Service {
                     .build();
             active = true;
             status = "会话已挂起（未读取）";
-            startReading(); // 测试页：直接开始读；正式版只在“已连接+白名单在播放”时读
+            startReading();
         } catch (Exception e) {
             endCapture("启动失败 · " + e.getClass().getSimpleName());
         }
@@ -98,12 +99,28 @@ public class CaptureService extends Service {
         reading = true;
         frames = 0;
         nonZero = 0;
+        level = 0;
         rec.startRecording();
+        final AudioRecord input = rec;
+        final Handler main = new Handler(Looper.getMainLooper());
         new Thread(() -> {
             short[] buf = new short[800]; // 50ms
             while (reading) {
-                int n = rec.read(buf, 0, buf.length);
-                if (n <= 0) continue;
+                int count;
+                try {
+                    count = input.read(buf, 0, buf.length);
+                } catch (RuntimeException e) {
+                    count = AudioRecord.ERROR_INVALID_OPERATION;
+                }
+                if (!reading) break;
+                final int n = count;
+                if (n < 0) {
+                    main.post(() -> {
+                        if (reading && rec == input) endCapture("读取失败 · " + n);
+                    });
+                    break;
+                }
+                if (n == 0) { SystemClock.sleep(10); continue; }
                 double sum = 0;
                 for (int i = 0; i < n; i++) sum += (double) buf[i] * buf[i];
                 float rms = (float) Math.sqrt(sum / n) / 32768f;
@@ -126,8 +143,8 @@ public class CaptureService extends Service {
         active = false;
         stopReading();
         level = 0;
-        if (rec != null) rec.release();
-        if (projection != null) projection.stop();
+        if (rec != null) { rec.release(); rec = null; }
+        if (projection != null) { projection.stop(); projection = null; }
         super.onDestroy();
     }
 }

@@ -111,7 +111,7 @@ async function simulated(browser) {
   await page.addInitScript(() => {
     window.commands = [];
     window.PLNative = { send: json => commands.push(JSON.parse(json)), elapsedMs: () => 100000,
-      version: () => '0.11.1', checkUpdate: () => { window.checkedOffline = true; } };
+      version: () => '0.11.2', checkUpdate: () => { window.checkedOffline = true; } };
     window.draws = { flow: 0, gl: 0 };
     const drawImage = CanvasRenderingContext2D.prototype.drawImage;
     CanvasRenderingContext2D.prototype.drawImage = function (...args) {
@@ -122,7 +122,7 @@ async function simulated(browser) {
   await page.goto(url);
   const send = (...msgs) => page.evaluate(data => data.forEach(m => PL.onMessage(m)), msgs);
   const state = { t: 'state', pkg: 'qq', artist: '乐队', title: '试唱', duration: 60000,
-    pos: 0, speed: 1, playing: false, hasArt: false, vol: 9, volMax: 150, clockRtt: 60, ver: '0.11.1' };
+    pos: 0, speed: 1, playing: false, hasArt: false, vol: 9, volMax: 150, clockRtt: 60, ver: '0.11.2' };
   const first = { t: 1000, d: 3000, text: 'iiii WWW 风', tr: '停顿与拖音',
     words: [{ t: 1000, d: 120, w: 'iiii ' }, { t: 1500, d: 1600, w: 'WWW ' }, { t: 3100, d: 900, w: '风' }] };
   const long = '这段很长的测试文字应该自然折行并且按正确的顺序高亮';
@@ -277,7 +277,7 @@ async function simulated(browser) {
   await page.waitForTimeout(800);
   assert.equal(await page.locator('#offline.show').count(), 1);
   assert.equal(await page.locator('#conn.needupd').count(), 0);
-  await send({ t: 'selfUpdate', ver: '0.11.2' });
+  await send({ t: 'selfUpdate', ver: '0.11.3' });
   await page.click('#gear');
   assert.ok(await page.isHidden('#set-hostupd'));
   await page.click('#set-update');
@@ -338,12 +338,198 @@ async function touchLayout(browser) {
   await page.close();
 }
 
+async function playerLayout(browser) {
+  const page = await browser.newPage({ viewport: portrait, hasTouch: true, isMobile: true });
+  watch(page);
+  await page.addInitScript(() => {
+    window.seeks = [];
+    window.PLNative = { send(data) {
+      const command = JSON.parse(data);
+      if (command.c === 'seekTo') seeks.push(command.v);
+    }};
+  });
+  await page.goto(url);
+  const state = { t: 'state', title: '切换时也要能看到歌名和歌手', artist: '演示乐队', pkg: 'demo',
+    playing: false, duration: 90000, pos: 400, hasArt: false,
+    sessions: [{ pkg: 'demo', app: 'QQ音乐' }, { pkg: 'book', app: '番茄畅听' }] };
+  await page.evaluate(s => {
+    const text = '转弯时看见路边有一排梧桐树';
+    const words = Array.from(text, (w,i) => ({ t: i * 300, d: 300, w }));
+    PL.onMessage({ t: 'conn', up: true });
+    PL.onMessage(s);
+    PL.onMessage({ t: 'lyrics', key: s.title + '|' + s.artist, lines: [
+      { t: 0, text, words }, { t: 4500, text: '下一句' }, { t: 6500, text: '再下一句' }
+    ]});
+  }, state);
+  await page.waitForSelector('#offline:not(.show)');
+  for (const theme of ['flow', 'dust', 'mono']) {
+    await page.evaluate(theme => PL.setTheme(theme), theme);
+    await page.waitForTimeout(350);
+    const [sung, waiting, next, rest] = await page.evaluate(() =>
+      ['.cur .sung', '.cur .waiting', '.ly.next', '.ly:last-child'].map(q => {
+        const rgba = getComputedStyle(document.querySelector(q)).color.match(/[\d.]+/g).map(Number);
+        return rgba[0] * (rgba[3] ?? 1);
+      }));
+    assert.ok(sung > waiting && waiting > next && next >= rest, theme + ' 的歌词明暗层级');
+    if (theme !== 'mono') assert.ok(next > rest);
+    await capture(page, 'hierarchy-' + theme);
+  }
+  await page.evaluate(() => PL.setTheme('flow'));
+  await page.tap('#lyr-btn');
+  for (const [width, height] of [[390,844], [320,568], [844,390], [640,360], [568,320]]) {
+    const label = width + '×' + height;
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(320);
+    const layout = () => page.evaluate(() => {
+      const box = q => document.querySelector(q).getBoundingClientRect();
+      const cy = q => box(q).top + box(q).height / 2;
+      return {
+        buttonDy: cy('#lyr-btn') - cy('#track .meta'),
+        dotsGap: box('#dots').left - box('#lyr-btn').right,
+        lyricGap: box('#dots').left - box('.cur .lt').right,
+        barDy: cy('#bar') - cy('.play'),
+        spectrumGap: box('#spectrum').top - box('#lyrics').bottom,
+        knobGap: cy('#bar') - 6 - box('#spectrum').bottom,
+        coverGap: box('#track .meta').top - box('#cover').bottom,
+        sourceGap: box('#cover').top - box('#sources').bottom,
+        bar: box('#bar').toJSON()
+      };
+    });
+    const r = await layout();
+    assert.ok(r.lyricGap >= 12, label + ' 长句须避让页码点');
+    assert.ok(r.spectrumGap >= 0 && r.knobGap >= 6, label + ' 频谱留白');
+    if (width > height) {
+      assert.ok(Math.abs(r.barDy) < 2 && Math.abs(r.buttonDy) < 1, label + ' 横屏对齐');
+      await page.tap('#cover');
+      assert.ok((await layout()).dotsGap >= 16);
+      await page.tap('#lyr-btn');
+      await page.evaluate(() => PL.setTheme('vinyl'));
+      const vinyl = await layout();
+      assert.ok(vinyl.coverGap >= 8 && vinyl.sourceGap >= 8 && Math.abs(vinyl.buttonDy) < 1,
+        label + ' 黑胶布局 ' + JSON.stringify(vinyl));
+      if (width === 640) await capture(page, 'vinyl-wide');
+      await page.evaluate(() => PL.setTheme('flow'));
+    }
+    await page.evaluate(() => { seeks.length = 0; });
+    const y = r.bar.top + r.bar.height / 2;
+    for (const [dy, x] of [[-22, .25], [-16, .5], [16, .75], [22, .5]]) {
+      await page.touchscreen.tap(r.bar.left + r.bar.width * x, y + dy);
+    }
+    const jumps = await page.evaluate(() => seeks);
+    assert.equal(jumps.length, 4, label + ' 进度条上、下边缘都可触达');
+    [22500,45000,67500,45000].forEach((ms,i) => assert.ok(Math.abs(jumps[i] - ms) < 400));
+    await page.evaluate(s => PL.onMessage(s), state);
+  }
+  console.log('横屏歌名行、黑胶封面、歌词亮度与进度条 20 次边缘点按通过');
+  await page.close();
+}
+
+async function mediaTransitions(browser) {
+  const page = await browser.newPage({ viewport: portrait, hasTouch: true, isMobile: true });
+  watch(page);
+  await page.addInitScript(() => {
+    window.commands = [];
+    window.PLNative = { send: raw => commands.push(JSON.parse(raw)) };
+  });
+  await page.goto(url);
+  const [a, b] = await page.evaluate(() => ['#be6342','#535db7'].map(color => {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 16;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = color; ctx.fillRect(0, 0, 16, 16);
+    return cv.toDataURL('image/jpeg').split(',')[1];
+  }));
+  const send = (...msgs) => page.evaluate(data => data.forEach(m => PL.onMessage(m)), msgs);
+  const state = { t: 'state', title: '曲目一', artist: '乐队', album: '同一专辑', pkg: 'qq',
+    duration: 90000, pos: 2000, playing: false, hasArt: true };
+  const none = { t: 'state', none: true, players: [{ pkg:'book', app:'播放器' }] };
+  await send({ t:'conn', up:true }, { ...state, art:a });
+  await page.waitForSelector('#offline:not(.show)');
+  const artIs = data => page.evaluate(art => {
+    const img = document.querySelector('#cover-img');
+    return !!document.querySelector('#cover.loaded #cover-img.show') && img.src.endsWith(',' + art);
+  }, data);
+  const problems = [];
+  if (!await artIs(a)) problems.push('初始封面');
+  for (const [i,mode] of ['列表','大封面'].entries()) {
+    if (i) await page.tap('#cover');
+    await page.tap('[data-cmd=next]');
+    await page.waitForTimeout(510);
+    await send({ ...state, title: '同专辑' + i });
+    await page.waitForTimeout(280);
+    if (!await artIs(a)) problems.push(mode + '慢切同专辑丢图');
+  }
+  await send({ ...state, title: '新专辑', art:b });
+  await page.waitForTimeout(320);
+  await page.tap('[data-cmd=prev]');
+  await page.waitForTimeout(500);
+  await send({ ...state, title: '随机回到本专辑' });
+  await page.waitForTimeout(260);
+  if (!await artIs(b)) problems.push('主机确认后仍显示预览图');
+  await send({ ...state, art:a }, { ...state, hasArt:false });
+  await page.waitForTimeout(220);
+  if (await page.isVisible('#cover-img.show')) problems.push('解码完成时恢复了已失效的封面');
+  await send({ ...state, title: '无图', hasArt:false });
+  if (await page.isVisible('#cover-img.show')) problems.push('无封面未清除');
+  await send(none);
+  await page.evaluate(() => { commands.length = 0; });
+  for (const key of ['toggle', 'next', 'prev']) {
+    const rect = await page.locator('[data-cmd=' + key + ']').boundingBox();
+    await page.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    await page.waitForTimeout(480);
+  }
+  if (await page.textContent('#t-pos') !== '0:00') problems.push('无播放器时进度空转');
+  await page.setViewportSize(landscape);
+  const vp = await page.locator('#lyrics').boundingBox();
+  await page.mouse.move(vp.x + vp.width - 10, vp.y + vp.height - 17);
+  await page.mouse.down();
+  await page.mouse.move(20, vp.y + vp.height - 17, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+  await send(none);
+  if (await page.locator('.player').count() !== 2) problems.push('无播放器时启动入口消失');
+  if (await page.evaluate(() => commands.some(c => ['next','prev','toggle'].includes(c.c)))) problems.push('无效的切歌或播放指令');
+  await capture(page, 'no-player-wide');
+  assert.deepEqual(problems, []);
+  await page.tap('.player:first-child');
+  assert.equal(await page.evaluate(() => commands.at(-1).c), 'launch');
+  await send({ ...state, art:a });
+  await page.waitForTimeout(300);
+  await page.tap('[data-cmd=next]');
+  await send({ ...state, title:'快切下一首', art:b });
+  await page.waitForTimeout(500);
+  assert.ok(await artIs(b));
+  // 横划露出上一首时，两页处于同一水平线。切歌动画未落定就失去播放器也要回到空闲状态。
+  await page.tap('#lyr-btn');
+  const artRect = await page.locator('#cover').boundingBox();
+  const startX = artRect.x + artRect.width / 2, startY = artRect.y + artRect.height / 2;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX + 550, startY, { steps: 10 });
+  const alignment = await page.evaluate(() => {
+    const box = q => document.querySelector(q).getBoundingClientRect();
+    return ['.cover', '.meta'].map(q => Math.abs(box('#track ' + q).top - box('#track-ghost ' + q).top));
+  });
+  assert.ok(alignment.every(delta => delta < 2), '横划预览与播放页垂直位置偏差 ' + alignment);
+  await page.mouse.up();
+  await send(none);
+  await page.waitForTimeout(550);
+  assert.equal(await page.locator('.player').count(), 2);
+  assert.equal(await page.textContent('#title'), '主手机没有在播放');
+  await send({ ...state, art:a });
+  await page.waitForTimeout(300);
+  await send({ t:'conn', up:false }, { t:'conn', up:true }, state);
+  assert.equal(await page.locator('#cover-img.show').count(), 0);
+  await page.close();
+  console.log('主机增量封面、切歌预览、无播放器入口和恢复播放通过');
+}
+
 async function source(browser) {
   const page = await browser.newPage({ viewport: portrait });
   watch(page);
   await page.addInitScript(() => {
     window.mock = { listener: true, svc: '已连接 副屏', display: '车把副屏', bt: true, battery: true, beat: true,
-      nowTitle: '夜骑', nowArtist: '演示乐队', nowApp: 'QQ音乐', ver: '0.11.1', model: '模拟设备', android: 11 };
+      nowTitle: '夜骑', nowArtist: '演示乐队', nowApp: 'QQ音乐', ver: '0.11.2', model: '模拟设备', android: 11 };
     window.PLNative = {
       status: () => JSON.stringify(mock), setHide: v => { mock.hide = v; },
       beatTest: () => { mock.audioScreen = true; },
@@ -380,8 +566,10 @@ async function source(browser) {
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
+    await mediaTransitions(browser);
     await demo(browser);
     await touchLayout(browser);
+    await playerLayout(browser);
     await simulated(browser);
     await source(browser);
     assert.deepEqual(errors, []);

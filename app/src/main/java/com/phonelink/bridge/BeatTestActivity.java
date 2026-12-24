@@ -52,7 +52,7 @@ public class BeatTestActivity extends Activity {
         });
         toneButton.setOnClickListener(v -> {
             toggleTone();
-            toneButton.setText(toneOn ? R.string.test_stop_tone : R.string.test_play_tone);
+            toneButton.setText(toneThread != null ? R.string.test_stop_tone : R.string.test_play_tone);
         });
     }
 
@@ -66,15 +66,37 @@ public class BeatTestActivity extends Activity {
         super.onStop();
     }
 
-    private volatile boolean toneOn;
+    private final Object toneLock = new Object();
+    private volatile Thread toneThread;
 
-    /** 用标准“媒体”用途播放测试音：如果这都录不到，就是系统整体拦截；录得到，说明是别的 App 拒绝被录。 */
+    /** 用线程身份区分连续两次播放，上一轮退出并释放后，下一轮才能占用输出。 */
     private void toggleTone() {
-        if (toneOn) { toneOn = false; return; }
-        toneOn = true;
-        new Thread(() -> {
+        if (toneThread != null) { toneThread = null; return; }
+        toneThread = new Thread(() -> {
+            Thread owner = Thread.currentThread();
+            synchronized (toneLock) {
+                if (toneThread != owner) return;
+                try {
+                    playTone(owner);
+                } catch (RuntimeException ignored) {
+                    ui.post(() -> {
+                        if (toneThread != owner) return;
+                        toneThread = null;
+                        toneButton.setText(R.string.test_play_tone);
+                        android.widget.Toast.makeText(this, R.string.test_tone_failed,
+                                android.widget.Toast.LENGTH_SHORT).show();
+                    });
+                }
+            }
+        }, "tone");
+        toneThread.start();
+    }
+
+    private void playTone(Thread owner) {
+        android.media.AudioTrack t = null;
+        try {
             int rate = 16000;
-            android.media.AudioTrack t = new android.media.AudioTrack.Builder()
+            t = new android.media.AudioTrack.Builder()
                     .setAudioAttributes(new android.media.AudioAttributes.Builder()
                             .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
                             .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build())
@@ -89,10 +111,14 @@ public class BeatTestActivity extends Activity {
             for (int i = 0; i < buf.length; i++) {
                 buf[i] = i < rate * 0.15 ? (short) (12000 * Math.sin(2 * Math.PI * 440 * i / rate)) : 0;
             }
-            while (toneOn) t.write(buf, 0, buf.length);
-            t.stop();
-            t.release();
-        }, "tone").start();
+            while (toneThread == owner) {
+                if (t.write(buf, 0, buf.length) <= 0) throw new IllegalStateException("音频输出失败");
+            }
+            t.pause();
+            t.flush();
+        } finally {
+            if (t != null) t.release();
+        }
     }
 
     private void stopViz() {
@@ -150,7 +176,7 @@ public class BeatTestActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req != 7) return;
+        if (req != 7 || isFinishing()) return;
         if (res != RESULT_OK || data == null) { CaptureService.status = "用户拒绝了录屏授权"; return; }
         Intent i = new Intent(this, CaptureService.class).putExtra("code", res).putExtra("data", data);
         startForegroundService(i);
@@ -203,7 +229,9 @@ public class BeatTestActivity extends Activity {
     };
 
     @Override protected void onDestroy() {
-        toneOn = false;
+        toneThread = null;
+        // 切到播放器时保留测试。明确离开此页时也取消刚取得授权、尚未变为 active 的启动请求。
+        if (isFinishing()) stopService(new Intent(this, CaptureService.class));
         stopViz();
         ui.removeCallbacks(tick);
         super.onDestroy();
