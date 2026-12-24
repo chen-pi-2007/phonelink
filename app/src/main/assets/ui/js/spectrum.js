@@ -1,16 +1,12 @@
 /* 进度上方的小画布。频率从左到右排列，较慢的一层保留短暂余辉。 */
 (function () {
-  var PL = window.PL, cv, ctx, width, height, ink, lit = false;
+  var PL = window.PL, cv, ctx, width, height, lit = false;
   var slow = Array(8).fill(0), last = 0;
   function resize() {
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
     width = cv.width = Math.round(cv.clientWidth * dpr);
     height = cv.height = Math.round(cv.clientHeight * dpr);
     lit = false;
-    ink = ctx.createLinearGradient(0, 0, width, 0);
-    ink.addColorStop(0, '#69edcf');
-    ink.addColorStop(.48, '#7eddfc');
-    ink.addColorStop(1, '#bdadff');
   }
   function clear() {
     if (lit) ctx.clearRect(0, 0, width, height);
@@ -33,13 +29,13 @@
     if (max < .018) return clear();
     lit = true;
     ctx.clearRect(0, 0, width, height);
-    ctx.strokeStyle = ink;
+    ctx.strokeStyle = '#faf9f6';
     ctx.lineCap = 'round';
-    var n = Math.min(88, Math.max(30, Math.round(width / height * 9)));
+    var n = Math.min(88, Math.max(30, Math.round(cv.clientWidth / 5)));
     var step = width / n;
     for (var layer = 0; layer < 2; layer++) {
-      ctx.globalAlpha = layer ? .92 : .24;
-      ctx.lineWidth = layer ? Math.max(1, step * .48) : Math.max(1, step * .75);
+      ctx.globalAlpha = layer ? .62 : .12;
+      ctx.lineWidth = layer ? Math.max(1, step * .4) : Math.max(1, step * .57);
       ctx.beginPath();
       for (var j = 0; j < n; j++) {
         var x = (j + .5) / n;

@@ -34,6 +34,24 @@ async function demo(browser) {
   await page.click('#lyr-btn');
   await page.waitForTimeout(450);
   await capture(page, 'stage');
+  await page.click('#cover');
+  await page.waitForSelector('body.cover-mode');
+  assert.ok(await page.isHidden('#lyrics'));
+  assert.ok((await page.locator('#cover').boundingBox()).width > 260);
+  assert.equal(await page.evaluate(() => localStorage.getItem('pl-lyric')), 'stage');
+  await capture(page, 'cover');
+  await page.setViewportSize(landscape);
+  await page.waitForTimeout(260);
+  await capture(page, 'cover-wide');
+  await page.click('#lyr-btn');
+  assert.ok(await page.isVisible('#lyrics'));
+  assert.equal(await page.getAttribute('#lyr-btn', 'aria-pressed'), 'true');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.click('#cover');
+  assert.equal(await page.evaluate(() => localStorage.getItem('pl-large-cover')), '1');
+  await capture(page, 'cover-small');
+  await page.click('#cover');
+  assert.equal(await page.evaluate(() => localStorage.getItem('pl-large-cover')), '0');
   await page.setViewportSize(landscape);
   await page.waitForTimeout(300);
   await capture(page, 'wide');
@@ -41,6 +59,9 @@ async function demo(browser) {
   await page.click('#gear');
   await page.waitForTimeout(430);
   await capture(page, 'appearance');
+  await page.click('[data-m=cover]');
+  assert.equal(await page.getAttribute('[data-m=cover]', 'aria-pressed'), 'true');
+  await page.click('[data-m=stage]');
   await page.click('[data-motion=strong]');
   assert.equal(await page.evaluate(() => localStorage.getItem('pl-motion')), 'strong');
   await page.click('[data-motion=normal]');
@@ -90,7 +111,7 @@ async function simulated(browser) {
   await page.addInitScript(() => {
     window.commands = [];
     window.PLNative = { send: json => commands.push(JSON.parse(json)), elapsedMs: () => 100000,
-      version: () => '0.11.0', checkUpdate: () => { window.checkedOffline = true; } };
+      version: () => '0.11.1', checkUpdate: () => { window.checkedOffline = true; } };
     window.draws = { flow: 0, gl: 0 };
     const drawImage = CanvasRenderingContext2D.prototype.drawImage;
     CanvasRenderingContext2D.prototype.drawImage = function (...args) {
@@ -101,7 +122,7 @@ async function simulated(browser) {
   await page.goto(url);
   const send = (...msgs) => page.evaluate(data => data.forEach(m => PL.onMessage(m)), msgs);
   const state = { t: 'state', pkg: 'qq', artist: '乐队', title: '试唱', duration: 60000,
-    pos: 0, speed: 1, playing: false, hasArt: false, vol: 9, volMax: 150, clockRtt: 60, ver: '0.11.0' };
+    pos: 0, speed: 1, playing: false, hasArt: false, vol: 9, volMax: 150, clockRtt: 60, ver: '0.11.1' };
   const first = { t: 1000, d: 3000, text: 'iiii WWW 风', tr: '停顿与拖音',
     words: [{ t: 1000, d: 120, w: 'iiii ' }, { t: 1500, d: 1600, w: 'WWW ' }, { t: 3100, d: 900, w: '风' }] };
   const long = '这段很长的测试文字应该自然折行并且按正确的顺序高亮';
@@ -174,11 +195,17 @@ async function simulated(browser) {
   assert.equal(await page.locator('#lyrics-inner .ly').count(), 3);
   await send({ ...state, duration: 85000 }, { ...lyrics, duration: 60000 }, { ...lyrics, pkg: 'old' });
   assert.equal(await page.locator('#lyrics-inner .ly.empty').count(), 1);
+  await page.click('#cover');
+  assert.ok(await page.isHidden('#lyrics'));
   await send({ t: 'state', none: true }, lyrics);
   assert.equal(await page.textContent('#t-pos'), '0:00');
   assert.equal(await page.textContent('#set-diag'), '等待播放');
   assert.equal(await page.locator('.player').count(), 1);
+  assert.ok(await page.isVisible('.player'));
+  assert.ok(await page.isDisabled('#cover-wrap'));
   await send(state, { t: 'lyrics', key: lyrics.key, src: 'qq', lrc: '[00:00]只有逐行时间' });
+  await page.click('#cover');
+  assert.ok(await page.isVisible('#lyrics'));
   assert.equal(await page.textContent('.cur .lt'), '只有逐行时间');
   assert.equal(await page.locator('.cur .lt span').count(), 0);
   assert.match(await page.textContent('#set-diag'), /仅逐行/);
@@ -250,7 +277,7 @@ async function simulated(browser) {
   await page.waitForTimeout(800);
   assert.equal(await page.locator('#offline.show').count(), 1);
   assert.equal(await page.locator('#conn.needupd').count(), 0);
-  await send({ t: 'selfUpdate', ver: '0.11.1' });
+  await send({ t: 'selfUpdate', ver: '0.11.2' });
   await page.click('#gear');
   assert.ok(await page.isHidden('#set-hostupd'));
   await page.click('#set-update');
@@ -265,25 +292,75 @@ async function simulated(browser) {
   await page.close();
 }
 
+async function touchLayout(browser) {
+  const page = await browser.newPage({ viewport: portrait, hasTouch: true, isMobile: true });
+  watch(page);
+  await page.goto(url);
+  await page.waitForSelector('#offline:not(.show)');
+  await page.tap('#lyr-btn');
+  await page.tap('#cover');
+  await page.waitForSelector('body.cover-mode');
+  await page.reload();
+  await page.waitForSelector('#offline:not(.show)');
+  assert.ok(await page.isHidden('#lyrics'));
+  const session = await page.context().newCDPSession(page);
+  const touch = (type, x, y) => session.send('Input.dispatchTouchEvent', {
+    type, touchPoints: x == null ? [] : [{ x, y }]
+  });
+  const cover = await page.locator('#cover').boundingBox();
+  const y = cover.y + cover.height / 2;
+  await touch('touchStart', 325, y);
+  for (let i = 1; i <= 10; i++) await touch('touchMove', 325 - i * 27, y);
+  await touch('touchEnd');
+  await page.waitForFunction(() => document.querySelector('#title').textContent === '晴天以后');
+  assert.ok(await page.isHidden('#lyrics'));
+  await page.tap('#cover');
+  assert.equal(await page.getAttribute('#lyr-btn', 'aria-pressed'), 'true');
+  assert.ok(await page.isVisible('#lyrics'));
+  await page.tap('#cover');
+  await page.tap('[data-cmd=toggle]');
+  await page.waitForTimeout(550);
+  for (const [width, height] of [[320,568], [360,640], [390,844], [568,320], [640,360], [844,390]]) {
+    await page.setViewportSize({width, height});
+    await page.waitForTimeout(100);
+    const rect = await page.evaluate(() => {
+      const box = q => document.querySelector(q).getBoundingClientRect().toJSON();
+      return { art: box('#cover'), text: box('#title'), progress: box('#bar'), keys: box('.controls'), sources: box('#sources') };
+    });
+    const {art, text, progress, keys, sources} = rect;
+    const message = width + '×' + height + ' ' + JSON.stringify(rect);
+    assert.ok(art.y > sources.bottom && art.x >= 0 && art.right <= width, message);
+    assert.ok(art.bottom <= keys.y && text.bottom < progress.y && keys.bottom <= height + 1, message);
+    assert.ok(width < height ? text.y - art.bottom > 8 : text.x > art.right, message);
+    assert.ok(art.width >= 100 && Math.abs(art.width - art.height) < 1, message);
+  }
+  console.log('触屏模拟通过大封面重载、横划切歌、返回舞台和六种屏幕边界检查');
+  await page.close();
+}
+
 async function source(browser) {
   const page = await browser.newPage({ viewport: portrait });
   watch(page);
   await page.addInitScript(() => {
     window.mock = { listener: true, svc: '已连接 副屏', display: '车把副屏', bt: true, battery: true, beat: true,
-      nowTitle: '夜骑', nowArtist: '演示乐队', nowApp: 'QQ音乐', ver: '0.11.0', model: '模拟设备', android: 11 };
+      nowTitle: '夜骑', nowArtist: '演示乐队', nowApp: 'QQ音乐', ver: '0.11.1', model: '模拟设备', android: 11 };
     window.PLNative = {
       status: () => JSON.stringify(mock), setHide: v => { mock.hide = v; },
-      updateClick: () => PLS.onUpdate('已是最新版', 'v0.11.0', false)
+      beatTest: () => { mock.audioScreen = true; },
+      updateClick: () => PLS.onUpdate('已是最新版', 'v' + mock.ver, false)
     };
   });
   await page.goto(pathToFileURL(path.join(__dirname, '../app/src/main/assets/ui/source.html')).href);
   assert.match(await page.textContent('#st-title'), /已连接/);
   await capture(page, 'source');
   await page.click('#open-settings');
+  await page.click('[data-act=beatTest]');
+  assert.equal(await page.evaluate(() => mock.audioScreen), true);
   await page.click('#upd');
   assert.equal(await page.textContent('#upd-k'), '已是最新版');
   await page.click('#hide');
   assert.equal(await page.evaluate(() => mock.hide), true);
+  await page.waitForTimeout(300);
   await capture(page, 'source-settings');
   await page.click('#hide');
   assert.equal(await page.evaluate(() => mock.hide), false);
@@ -292,6 +369,7 @@ async function source(browser) {
   await page.waitForSelector('body:not(.online)');
   assert.equal(await page.isVisible('#track'), false);
   assert.match(await page.textContent('#st-title'), /待机/);
+  await capture(page, 'source-idle');
   await page.evaluate(() => { mock.listener = false; });
   await page.click('#issue.show');
   await page.waitForSelector('body.in-settings');
@@ -303,6 +381,7 @@ async function source(browser) {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
     await demo(browser);
+    await touchLayout(browser);
     await simulated(browser);
     await source(browser);
     assert.deepEqual(errors, []);

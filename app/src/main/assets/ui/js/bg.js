@@ -1,9 +1,9 @@
-/* 背景：封面取 3 个主色，画缓慢流动的径向渐变（Apple Music 式），叠加随律动脉冲的粒子。
+/* 背景从封面提取低饱和明暗层次，叠加随律动脉冲的粒子。
  * 安卓 11 没有 backdrop-filter：渐变画在很小的离屏画布上再放大，天然就是模糊效果。上限 30 帧。 */
 (function () {
   var PL = window.PL;
   var cv, g, small, sg, W, H, dpr;
-  var cur = [[17, 67, 80], [34, 35, 81], [11, 30, 51]];   // 当前颜色
+  var cur = PL.coverPalette();   // 当前颜色
   var from = cur.map(function (c) { return c.slice(); }), to = from, mixT = 1, mixStart = 0;
   var glow = 0, punch = 0, sparkle = 0, parts = [];
 
@@ -28,27 +28,15 @@
       v: 0.00025 + Math.random() * 0.0006, a: 0.15 + Math.random() * 0.45, ph: Math.random() * 6.28 };
   }
 
-  /** 从封面取 3 个主色：缩到 16x16，按亮度/饱和度挑选，避免太暗太灰 */
   function extract(img) {
     var c = document.createElement('canvas'); c.width = c.height = 16;
     var x = c.getContext('2d'); x.drawImage(img, 0, 0, 16, 16);
-    var d = x.getImageData(0, 0, 16, 16).data, px = [];
-    for (var i = 0; i < d.length; i += 4) {
-      var r = d[i], gg = d[i + 1], b = d[i + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
-      px.push({ c: [r, gg, b], s: (mx - mn) + mx * 0.35 });
-    }
-    px.sort(function (a, b) { return b.s - a.s; });
-    var pick = [px[0].c, px[Math.floor(px.length * 0.25)].c, px[Math.floor(px.length * 0.6)].c];
-    // 封面色融入青蓝底色，白色或高饱和封面仍保留文字对比度。
-    var base = [[5, 53, 65], [15, 17, 38], [22, 21, 68]];
-    return pick.map(function (c, i) {
-      return c.map(function (v, j) { return Math.round(base[i][j] + v * (i === 1 ? .10 : .16)); });
-    });
+    return PL.coverPalette(x.getImageData(0, 0, 16, 16).data);
   }
 
   PL.bg = {
     setCover: function (img) {
-      var target = img ? extract(img) : [[30, 34, 44], [24, 28, 38], [36, 40, 52]];
+      var target = img ? extract(img) : PL.coverPalette();
       from = cur.map(function (c) { return c.slice(); }); to = target; mixT = 0; mixStart = performance.now();
       if (PL.gl) PL.gl.setCover(img, target); // 3D 主题用封面像素和主色
       wake();
@@ -132,7 +120,7 @@
   function lerp(a, b, t) { return a + (b - a) * t; }
   function setWrap() {
     var w = document.getElementById('cover-wrap');
-    if (w) w.style.transform = 'scale(' + (1 + punch * .065).toFixed(4) + ')'; // 封面跟着低音“呼吸”
+    if (w) w.style.transform = 'scale(' + (1 + punch * .038).toFixed(4) + ')'; // 封面跟着低音“呼吸”
   }
   function rgba(c, a, k) { k = k || 1; return 'rgba(' + Math.round(c[0] * k) + ',' + Math.round(c[1] * k) + ',' + Math.round(c[2] * k) + ',' + a + ')'; }
   function darkBase(a) {
@@ -144,25 +132,6 @@
     var sh = g.createLinearGradient(0, H * 0.5, 0, H);
     sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.5)');
     g.fillStyle = sh; g.fillRect(0, 0, W, H);
-  }
-
-  // 细光带沿屏幕边缘流动。中频决定弧度，鼓点只影响亮度，歌词和控制区保持稳定。
-  function drawVeil(t) {
-    var band = g.createLinearGradient(0, 0, W, 0);
-    band.addColorStop(0, '#4ff6db'); band.addColorStop(.52, '#3996ec'); band.addColorStop(1, '#b596ff');
-    var y = H * (.68 + .025 * Math.sin(t * .43));
-    g.save();
-    g.strokeStyle = band;
-    for (var i = 0; i < 14; i++) {
-      var p = i / 13;
-      g.globalAlpha = (1 - p * .84) * (.115 + .09 * punch);
-      g.lineWidth = dpr * (1 + p * 1.2);
-      g.beginPath();
-      g.moveTo(-.05 * W, y - H * (.085 + .055 * glow + .08 * p));
-      g.bezierCurveTo(W * .24, y + H * (.19 - p * .25), W * .65, y - H * (.21 - .23 * p), W * 1.06, y + H * (.03 + .07 * glow - p * .14));
-      g.stroke();
-    }
-    g.restore();
   }
 
   // ---------- 光晕：大颗柔焦光斑漂浮，鼓点时膨胀 ----------
@@ -316,7 +285,7 @@
     if (PL.gl && PL.gl.isGl(theme)) { setWrap(); PL.gl.render(now); return; }
     // 背景：慢速漂移 + 随低音包络轻微放大（不旋转、不抖动）
     var sx = Math.sin(t * 0.08) * 6, sy = Math.sin(t * 0.06 + 1) * 5, sz = Math.sin(t * 0.04 + 2) * 0.006;
-    cv.style.transform = 'translate(' + sx.toFixed(1) + 'px,' + sy.toFixed(1) + 'px) scale(' + (1.03 + sz + punch * .018).toFixed(4) + ')';
+    cv.style.transform = 'translate(' + sx.toFixed(1) + 'px,' + sy.toFixed(1) + 'px) scale(' + (1.04 + sz + punch * .009).toFixed(4) + ')';
     if (theme === 'halo') { drawHalo(t); setWrap(); return; }
     if (theme === 'planet') { drawPlanet(t); setWrap(); return; }
     if (theme === 'tunnel') { drawTunnel(t); setWrap(); return; }
@@ -325,9 +294,9 @@
     // 1) 流动渐变（小画布）
     sg.fillStyle = 'rgb(' + cur[1].join(',') + ')'; sg.fillRect(0, 0, 48, 80);
     for (var i = 0; i < 3; i++) {
-      var cx = 24 + Math.sin(t * (0.13 + i * 0.05) + i * 2) * 18;
-      var cy = 40 + Math.cos(t * (0.11 + i * 0.04) + i) * 30;
-      var rad = 34 + i * 6 + glow * 14;
+      var cx = [13, 25, 40][i] + Math.sin(t * (.12 + i * .03) + i * 2) * 9;
+      var cy = [8, 68, 18][i] + Math.cos(t * (.09 + i * .04) + i) * 12;
+      var rad = 40 + i * 4 + glow * 9;
       var gr = sg.createRadialGradient(cx, cy, 0, cx, cy, rad);
       var c = cur[i];
       gr.addColorStop(0, 'rgba(' + c.join(',') + ',0.95)');
@@ -343,7 +312,6 @@
     sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.55)');
     g.fillStyle = sh; g.fillRect(0, 0, W, H);
 
-    if (theme === 'flow') drawVeil(t);
     // 2) 粒子：慢慢上浮，律动时变亮变大（柔和，不闪烁）
     g.globalCompositeOperation = 'lighter';
     for (var j = 0; j < parts.length; j++) {
@@ -353,7 +321,7 @@
       if (p.y < -0.05) parts[j] = p = newPart(false);
       var r = p.r * dpr * (1 + sparkle * .85);
       var edge = Math.pow(Math.abs(p.x - .5) * 2, 2);
-      g.fillStyle = 'rgba(182,233,255,' + (p.a * (.24 + sparkle * .72) * (.32 + edge * .68)) + ')';
+      g.fillStyle = 'rgba(252,250,247,' + (p.a * (.15 + sparkle * .42) * (.32 + edge * .68)) + ')';
       g.beginPath(); g.arc(p.x * W, p.y * H, r, 0, 6.283); g.fill();
     }
     g.globalCompositeOperation = 'source-over';

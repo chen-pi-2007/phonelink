@@ -267,7 +267,7 @@ public class BridgeListenerService extends NotificationListenerService {
         PendingIntent pi = PendingIntent.getActivity(this, 0,
                 new Intent(this, SourceActivity.class), PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(this, CH)
-                .setSmallIcon(R.drawable.ic_wave)
+                .setSmallIcon(R.drawable.ic_link)
                 .setContentTitle("手机副屏桥接运行中")
                 .setContentIntent(pi)
                 .setOngoing(true)

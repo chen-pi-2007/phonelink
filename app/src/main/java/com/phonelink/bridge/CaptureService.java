@@ -23,7 +23,7 @@ import android.os.IBinder;
 public class CaptureService extends Service {
     static volatile float level;        // 最近一帧音量 0..1
     static volatile long frames, nonZero;
-    static volatile String status = "未启动";
+    static volatile String status = "未开始";
     static volatile boolean active;     // 会话是否挂着
 
     private MediaProjection projection;
@@ -47,17 +47,19 @@ public class CaptureService extends Service {
             startForeground(3, n);
         }
         if (intent == null || Build.VERSION.SDK_INT < 29) {
-            status = "系统版本过低（需安卓 10+）";
+            endCapture(intent == null ? "已停止" : "系统版本过低（需安卓 10+）");
             return START_NOT_STICKY;
         }
         int code = intent.getIntExtra("code", 0);
         Intent data = intent.getParcelableExtra("data");
-        if (data == null) { status = "没有授权数据"; return START_NOT_STICKY; }
+        if (data == null) { endCapture("没有授权数据"); return START_NOT_STICKY; }
         try {
             MediaProjectionManager mpm = getSystemService(MediaProjectionManager.class);
             projection = mpm.getMediaProjection(code, data);
             projection.registerCallback(new MediaProjection.Callback() {
-                @Override public void onStop() { active = false; status = "会话被系统结束"; stopReading(); }
+                @Override public void onStop() {
+                    if (active) endCapture("会话被系统结束");
+                }
             }, null);
             AudioPlaybackCaptureConfiguration cfg = new AudioPlaybackCaptureConfiguration.Builder(projection)
                     .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
@@ -78,9 +80,17 @@ public class CaptureService extends Service {
             status = "会话已挂起（未读取）";
             startReading(); // 测试页：直接开始读；正式版只在“已连接+白名单在播放”时读
         } catch (Exception e) {
-            status = "启动失败：" + e;
+            endCapture("启动失败 · " + e.getClass().getSimpleName());
         }
         return START_NOT_STICKY;
+    }
+
+    // 测试页只在有活动会话时提供“停止”。授权失效或启动失败时主动撤销前台通知。
+    private void endCapture(String reason) {
+        active = false;
+        status = reason;
+        stopReading();
+        stopSelf();
     }
 
     void startReading() {
@@ -112,11 +122,12 @@ public class CaptureService extends Service {
 
     @Override
     public void onDestroy() {
-        stopReading();
+        if (active) status = "已停止";
         active = false;
+        stopReading();
+        level = 0;
         if (rec != null) rec.release();
         if (projection != null) projection.stop();
-        status = "已停止";
         super.onDestroy();
     }
 }

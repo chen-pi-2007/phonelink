@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 两块竖屏。播放键镂空，系统给单色图标着色时仍能识别。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="56" android:viewportHeight="56">
+    <path android:fillColor="#FAF9F6" android:fillType="evenOdd"
+        android:pathData="M3,11 Q3,1 13,1 H29 Q36,1 38,8 H20 Q10,8 10,18 V42 Q3,40 3,33 Z M15,22 Q15,13 24,13 H43 Q52,13 52,22 V46 Q52,55 43,55 H24 Q15,55 15,46 Z M31,24 Q28,22 28,26 V42 Q28,46 31,44 L44,36 Q47,34 44,32 Z" />
+</vector>

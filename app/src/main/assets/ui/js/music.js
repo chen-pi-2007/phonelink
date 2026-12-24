@@ -54,6 +54,9 @@
 
   function render(s) {
     fixCarLyrics(s);
+    document.body.classList.toggle('no-player', !!s.none);
+    $('cover-wrap').disabled = !!s.none;
+    $('lyr-btn').disabled = !!s.none;
     if (s.none) {
       clearTimeout(metaTimer);
       document.querySelector('.meta').classList.remove('swap', 'loading');
@@ -476,11 +479,12 @@
     var fp = fmt(pos), fd = dur ? '-' + fmt(dur - pos) : '0:00';
     if (fp !== lastPos) { $('t-pos').textContent = fp; lastPos = fp; }
     if (fd !== lastDur) { $('t-dur').textContent = fd; lastDur = fd; }
-    tickLyrics(pos);
+    var showWords = !document.body.classList.contains('cover-mode');
+    if (showWords) tickLyrics(pos);
     if (playing && !loopTimer && (!dur || pos < dur)) {
       loopTimer = setTimeout(function () {
         requestAnimationFrame(function () { loopTimer = 0; refresh(); });
-      }, activeWords ? 32 : 66);
+      }, !showWords ? 160 : activeWords ? 32 : 66);
     }
   }
 
@@ -609,9 +613,12 @@
 
   function bindGestures() {
     var sx, sy, st0, axis, lastX, lastY, lastT, vx, vy, active = false, onCover = false, onLyrics = false;
-    var pages = $('pages'), cover = $('cover');
+    var pages = $('pages'), cover = $('cover-wrap'), tapArt = false;
+    // 横向划过封面仍切歌，只有轻触才放大。键盘触发的 click 没有 pointer 序列。
+    cover.addEventListener('click', function (e) { if (e.detail === 0 && !swiping) PL.toggleCover(); });
     document.addEventListener('pointerdown', function (e) {
-      if (e.target.closest('button, .chip, .nav-pill, .clock, .progress, .sheet, .offline.show')) return;
+      tapArt = cover.contains(e.target) && !cover.disabled;
+      if (!tapArt && e.target.closest('button, .chip, .nav-pill, .clock, .progress, .sheet, .offline.show')) return;
       active = true; axis = null; sx = lastX = e.clientX; sy = lastY = e.clientY; st0 = lastT = performance.now(); vx = vy = 0;
       onCover = page === 0 && !!e.target.closest('.now, .lyrics');
       onLyrics = page === 0 && !!e.target.closest('.lyrics') && lyricEls.length > 0;
@@ -638,6 +645,9 @@
       if (!active) return; active = false;
       var dx = e.clientX - sx, dy = e.clientY - sy;
       var r = PL.gesture.classify(dx, dy, vx, vy, innerWidth, innerHeight);
+      if (tapArt && !axis && Math.abs(dx) < 10 && Math.abs(dy) < 10 && !swiping && !cover.disabled) {
+        PL.toggleCover(); return;
+      }
       if (onLyrics && PL.lyricsDrag.dragging) { PL.lyricsDrag.dragging = false; PL.lyricsDrag.end(); return; }
       if (onLyrics && !axis && Math.abs(dx) < 10 && Math.abs(dy) < 10) { PL.lyricsDrag.tap(e.target); return; }
       if (axis === 'x' && onCover) {
@@ -682,7 +692,11 @@
   document.addEventListener('DOMContentLoaded', function () {
     bindButtons(); bindGestures();
     var layout = function () { recenter(false); };
-    PL.on('_lyricMode', layout); PL.on('_theme', layout);
+    PL.on('_lyricMode', function (mode) {
+      if (mode === 'cover') return;
+      userScrollUntil = 0; refresh(); layout();
+    });
+    PL.on('_theme', layout);
     if (window.ResizeObserver) new ResizeObserver(layout).observe($('lyrics'));
     else window.addEventListener('resize', layout);
     document.addEventListener('visibilitychange', refresh);

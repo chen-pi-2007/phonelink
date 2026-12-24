@@ -114,21 +114,35 @@
     document.querySelectorAll('.theme[data-t]').forEach(function (el) {
       el.addEventListener('click', function () { PL.setTheme(el.dataset.t); });
     });
-    // 歌词样式：列表（Apple Music 式）/ 舞台（中间一句大字发光）
-    var lm = 'list';
-    try { lm = localStorage.getItem('pl-lyric') || 'list'; } catch (e) {}
+    // 大封面单独保存，退出时回到原先的列表或舞台。
+    var lm = 'list', cover = false, lyr = document.getElementById('lyr-btn');
+    var art = document.getElementById('cover-wrap');
+    try {
+      if (localStorage.getItem('pl-lyric') === 'stage') lm = 'stage';
+      cover = localStorage.getItem('pl-large-cover') === '1';
+    } catch (e) {}
     function setLm(m) {
+      cover = m === 'cover';
+      if (!cover) lm = m;
+      document.body.classList.toggle('cover-mode', cover);
       document.body.classList.toggle('lyric-stage', m === 'stage');
-      document.getElementById('lyr-btn').setAttribute('aria-pressed', m === 'stage' ? 'true' : 'false');
-      document.querySelectorAll('.lmode[data-m]').forEach(function (el) { el.classList.toggle('on', el.dataset.m === m); });
-      try { localStorage.setItem('pl-lyric', m); } catch (e) {}
+      art.setAttribute('aria-label', cover ? '返回歌词' : '放大封面');
+      lyr.setAttribute('aria-label', cover ? '返回歌词' : m === 'stage' ? '切换到歌词列表' : '切换到舞台歌词');
+      lyr.setAttribute('aria-pressed', String(m === 'stage'));
+      document.querySelectorAll('.lmode[data-m]').forEach(function (el) {
+        el.classList.toggle('on', el.dataset.m === m);
+        el.setAttribute('aria-pressed', String(el.dataset.m === m));
+      });
+      try {
+        localStorage.setItem('pl-lyric', lm);
+        localStorage.setItem('pl-large-cover', cover ? '1' : '0');
+      } catch (e) {}
       PL.emit('_lyricMode', m);
     }
-    if (/stage/.test(location.search)) lm = 'stage'; // 电脑上截图测试用
-    setLm(lm);
+    setLm(/stage/.test(location.search) ? 'stage' : cover ? 'cover' : lm);
     document.querySelectorAll('.lmode[data-m]').forEach(function (el) { el.addEventListener('click', function () { setLm(el.dataset.m); }); });
-    // 歌名右侧按钮：列表 / 舞台 来回切
-    document.getElementById('lyr-btn').addEventListener('click', function () { setLm(document.body.classList.contains('lyric-stage') ? 'list' : 'stage'); });
+    PL.toggleCover = function () { setLm(cover ? lm : 'cover'); };
+    lyr.addEventListener('click', function () { setLm(cover ? lm : lm === 'stage' ? 'list' : 'stage'); });
   });
 
   document.addEventListener('DOMContentLoaded', function () {

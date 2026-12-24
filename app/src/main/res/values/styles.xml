@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <style name="PhoneLink" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/ink</item>
+        <item name="android:statusBarColor">@color/ink</item>
+        <item name="android:navigationBarColor">@color/ink</item>
+        <item name="android:colorAccent">@color/paper</item>
+    </style>
     <style name="RolePanel">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
@@ -15,12 +21,51 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:textSize">21sp</item>
         <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/paper</item>
     </style>
     <style name="RoleHint">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_marginTop">6dp</item>
         <item name="android:textSize">15sp</item>
-        <item name="android:textColor">#BDCCDB</item>
+        <item name="android:textColor">@color/secondary</item>
+    </style>
+    <style name="TestAction" parent="@android:style/Widget.Material.Button.Borderless">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:minWidth">82dp</item>
+        <item name="android:background">@drawable/role_panel</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:textColor">@color/paper</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+    <style name="MeterTitle" parent="RoleTitle">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:textSize">19sp</item>
+        <item name="android:paddingEnd">8dp</item>
+    </style>
+    <style name="MeterHeader">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:layout_marginTop">22dp</item>
+    </style>
+    <style name="MeterBar" parent="@android:style/Widget.Material.ProgressBar.Horizontal">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">14dp</item>
+        <item name="android:layout_marginTop">16dp</item>
+        <item name="android:progressBackgroundTint">#434343</item>
+        <item name="android:progressTint">@color/paper</item>
+        <item name="android:max">100</item>
+    </style>
+    <style name="MeterDivider">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">1dp</item>
+        <item name="android:layout_marginTop">23dp</item>
+        <item name="android:background">#303030</item>
     </style>
 </resources>

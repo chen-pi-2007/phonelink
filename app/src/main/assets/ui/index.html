@@ -14,7 +14,7 @@
   <header id="topbar">
     <div class="clock"><span id="clock">--:--</span><span id="alarm" class="alarm hidden"></span></div>
     <div class="top-right">
-      <div id="conn" class="conn">未连接</div>
+      <button id="conn" class="conn">未连接</button>
       <button id="gear" class="gear" aria-label="设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
   </header>
@@ -33,9 +33,9 @@
       <div id="track" class="track">
       <!-- 正在播放：小封面 + 歌名（Apple Music 歌词页式布局，把空间留给歌词） -->
       <div class="now">
-        <div id="cover-wrap" class="cover-wrap">
-          <div id="cover" class="cover"><img id="cover-img" alt=""><div class="cover-ph shimmer"></div></div>
-        </div>
+        <button id="cover-wrap" class="cover-wrap" aria-label="放大封面">
+          <span id="cover" class="cover"><img id="cover-img" alt="" draggable="false"><span class="cover-ph shimmer"></span></span>
+        </button>
         <div class="meta">
           <div id="title" class="title">未连接</div>
           <div id="artist" class="artist"></div>
@@ -84,6 +84,12 @@
         <button data-panel="device">设备与更新</button>
       </div>
       <div class="panel" id="appearance">
+      <div class="theme-label">播放布局</div>
+      <div class="themes seg">
+        <button class="lmode" data-m="list">歌词列表</button>
+        <button class="lmode" data-m="stage">舞台</button>
+        <button class="lmode" data-m="cover">大封面</button>
+      </div>
       <div class="theme-label">背景主题</div>
       <div id="themes" class="theme-grid">
         <button class="theme" data-t="flow"><i class="sw sw-flow"></i>流光</button>
@@ -105,11 +111,6 @@
         <button class="lmode" data-motion="strong">强劲</button>
       </div>
       <div id="beat-status" class="hint"></div>
-      <div class="theme-label">歌词样式</div>
-      <div class="themes seg">
-        <button class="lmode" data-m="list">列表</button>
-        <button class="lmode" data-m="stage">舞台</button>
-      </div>
       </div>
       <div class="panel hidden" id="sync">
       <p class="hint">如果歌词总是比声音早，点推后。点数值可复位。</p>
@@ -167,6 +168,7 @@
   <script src="lib/three.min.js"></script>
   <script src="js/rhythm.js"></script>
   <script src="js/spectrum.js"></script>
+  <script src="js/palette.js"></script>
   <script src="js/bg.js"></script>
   <script src="js/gl.js"></script>
   <script src="js/music.js"></script>

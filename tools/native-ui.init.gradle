@@ -1,0 +1,15 @@
+// Optional JVM-only UI tests. This does not add dependencies to the Android app.
+allprojects { p ->
+    p.pluginManager.withPlugin('com.android.application') {
+        if (p.path != ':app') return
+        p.android.testOptions.unitTests.includeAndroidResources = true
+        p.android.sourceSets.test.java.srcDir p.rootProject.file('tools/native-ui')
+        p.dependencies.add('testImplementation', 'org.robolectric:robolectric:4.14.1')
+        p.tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
+            systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+            systemProperty 'screens', p.rootProject.file(System.getenv('PL_SCREENSHOTS') ?: 'build/native-ui').absolutePath
+            maxHeapSize '1800m'
+            testLogging { events 'passed', 'failed' }
+        }
+    }
+}

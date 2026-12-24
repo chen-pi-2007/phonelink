@@ -29,7 +29,7 @@
       var a = Math.random() * Math.PI * 2, r = Math.max(W, H) * (0.6 + Math.random() * 0.6);
       return { sx: W / 2 + Math.cos(a) * r, sy: H / 2 + Math.sin(a) * r, tx: p[0], ty: p[1],
         delay: Math.random() * 350, size: (0.8 + Math.random() * 1.4) * dpr,
-        bx: Math.cos(a) * (0.6 + Math.random()), by: Math.sin(a) * (0.6 + Math.random()), hue: 190 + Math.random() * 60 };
+        bx: Math.cos(a) * (0.6 + Math.random()), by: Math.sin(a) * (0.6 + Math.random()) };
     });
 
     var t0 = performance.now(), done = false;
@@ -48,7 +48,7 @@
       if (done) return;
       var t = now - t0;
       g.globalCompositeOperation = 'source-over';
-      g.fillStyle = 'rgba(3,5,9,' + (t < T_GATHER ? 0.35 : 0.25) + ')';
+      g.fillStyle = 'rgba(12,12,12,' + (t < T_GATHER ? 0.35 : 0.25) + ')';
       g.fillRect(0, 0, W, H);
       g.globalCompositeOperation = 'lighter';
       var burst = Math.max(0, (t - T_GATHER - T_HOLD) / T_BURST);
@@ -58,18 +58,18 @@
         var x = p.sx + (p.tx - p.sx) * k, y = p.sy + (p.ty - p.sy) * k;
         if (burst > 0) { var b = ease(burst) * Math.max(W, H) * 0.7; x += p.bx * b; y += p.by * b; }
         var alpha = (0.25 + 0.75 * k) * (1 - burst);
-        g.fillStyle = 'hsla(' + p.hue + ',90%,' + (70 + 25 * k) + '%,' + alpha.toFixed(3) + ')';
+        g.fillStyle = 'rgba(250,249,246,' + alpha.toFixed(3) + ')';
         g.fillRect(x, y, p.size * breathe, p.size * breathe);
       }
       // 汇聚完成时的中心光晕 + 炸开时的冲击波
       if (t > T_GATHER - 200) {
         var gl = Math.min(1, (t - T_GATHER + 200) / 300) * (1 - burst);
         var rg = g.createRadialGradient(W / 2, H * 0.46, 0, W / 2, H * 0.46, W * 0.6);
-        rg.addColorStop(0, 'rgba(120,200,255,' + (0.18 * gl) + ')'); rg.addColorStop(1, 'rgba(120,200,255,0)');
+        rg.addColorStop(0, 'rgba(250,249,246,' + (.09 * gl) + ')'); rg.addColorStop(1, 'rgba(250,249,246,0)');
         g.fillStyle = rg; g.fillRect(0, 0, W, H);
       }
       if (burst > 0 && burst < 1) {
-        g.strokeStyle = 'rgba(180,230,255,' + (0.5 * (1 - burst)) + ')';
+        g.strokeStyle = 'rgba(250,249,246,' + (0.28 * (1 - burst)) + ')';
         g.lineWidth = 3 * dpr * (1 - burst);
         g.beginPath(); g.arc(W / 2, H * 0.46, ease(burst) * Math.max(W, H) * 0.8, 0, 6.283); g.stroke();
       }
