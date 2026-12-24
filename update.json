@@ -1,13 +1,13 @@
 {
-  "versionCode": 48,
-  "versionName": "0.11.1",
-  "notes": "换用单色双屏图标，恢复白色歌词与简洁播放键。新增可点按切换的大封面布局，保留原有主题。主手机首页精简，音频测试支持分路启停和信号提示。",
-  "sha256": "b71fe3569bbb1f40fa7d50d0cfd6d84b08ac3092af6ec6859f0d37e289e515fe",
-  "size": 296393,
+  "versionCode": 49,
+  "versionName": "0.11.2",
+  "notes": "优化横屏歌名与歌词布局，扩大进度条触控范围。修复同专辑切歌丢封面、无播放器时启动入口消失，以及退出音频测试后仍在捕获的问题。",
+  "sha256": "475157ca22fdf129f2bd4c9a060df405bc2839af9fafc574d9604fce2becfb06",
+  "size": 298794,
   "apk": [
-    "https://gitee.com/Chenpi167/phonelink/raw/a6cd26931095d7184240e91aad03eb1462c7c801/dist/PhoneLink-v0.11.1.apk",
-    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/a6cd26931095d7184240e91aad03eb1462c7c801/dist/PhoneLink-v0.11.1.apk",
-    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.11.1/PhoneLink-v0.11.1.apk",
-    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.11.1/PhoneLink-v0.11.1.apk"
+    "https://gitee.com/Chenpi167/phonelink/raw/14cd03450e8650e0da9c73c4f668a263a83d83ba/dist/PhoneLink-v0.11.2.apk",
+    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/14cd03450e8650e0da9c73c4f668a263a83d83ba/dist/PhoneLink-v0.11.2.apk",
+    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.11.2/PhoneLink-v0.11.2.apk",
+    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.11.2/PhoneLink-v0.11.2.apk"
   ]
 }
