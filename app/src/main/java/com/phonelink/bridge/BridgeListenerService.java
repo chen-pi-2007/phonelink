@@ -1014,25 +1014,53 @@ public class BridgeListenerService extends NotificationListenerService {
 
     /** 每 12 小时查一次新版本，有就发通知，点开设置页更新。 */
     private long lastUpdateCheck;
-    private volatile boolean updating;
+    private volatile boolean updating, pendingUserUpdate;
 
-    /** 后台自动更新：查新版 → 下载校验 → 自我安装。userAsked=false 时，连着副屏就先不装，避免骑行中断。 */
+    private void sendHostUpdStatus(String text) {
+        try {
+            send(new JSONObject().put("t", "hostUpd").put("text", text));
+        } catch (Exception ignored) {}
+    }
+
+    /** 后台自动更新：查新版 → 下载校验 → 自我安装。userAsked=false 时，连着副屏就先不装，避免骑行中断；
+     *  一旦用户在副屏点击“让主手机更新”，立即唤醒等待中的任务并向副屏回传进度提示。 */
     private void autoUpdate(boolean userAsked) {
-        if (updating) return;
+        if (userAsked) pendingUserUpdate = true;
+        if (updating) {
+            if (userAsked) sendHostUpdStatus("主手机正在处理更新，请留意主手机通知栏");
+            return;
+        }
         updating = true;
         new Thread(() -> {
             try {
+                if (userAsked || pendingUserUpdate) sendHostUpdStatus("主手机正在检查新版…");
                 Updater.Info info = Updater.fetchLatest();
-                if (info == null || info.versionCode <= Updater.myVersion(this)) return;
+                if (info == null) {
+                    if (userAsked || pendingUserUpdate) sendHostUpdStatus("主手机连不上更新源，请检查网络");
+                    return;
+                }
+                if (info.versionCode <= Updater.myVersion(this)) {
+                    if (userAsked || pendingUserUpdate) sendHostUpdStatus("主手机已是最新版 v" + Updater.myVersionName(this));
+                    return;
+                }
+                if (userAsked || pendingUserUpdate) sendHostUpdStatus("主手机正在下载 v" + info.versionName + "…");
                 java.io.File f = Updater.download(this, info, m -> {});
-                if (!userAsked) {
-                    // 等到没连副屏时再装（最多等 6 小时）
-                    for (int i = 0; i < 720 && out != null && running; i++) sleep(30_000);
+                if (!userAsked && !pendingUserUpdate) {
+                    // 等到没连副屏或用户主动点更新时再装（每 2 秒检查一次，避免 6 小时死锁忽略副屏手动触发）
+                    for (int i = 0; i < 10_800 && out != null && running && !pendingUserUpdate; i++) sleep(2_000);
+                }
+                if (!running) return;
+                if (!getPackageManager().canRequestPackageInstalls()) {
+                    if (userAsked || pendingUserUpdate) sendHostUpdStatus("请在主手机打开“手机副屏”点检查更新并允许安装");
+                    return;
                 }
                 Updater.installSession(this, f);
+                if (userAsked || pendingUserUpdate) sendHostUpdStatus("已下好 v" + info.versionName + "，请下拉主手机通知栏点确认安装");
             } catch (Exception e) {
                 Log.w(TAG, "autoUpdate", e);
+                if (userAsked || pendingUserUpdate) sendHostUpdStatus("主手机更新失败，请在主手机内点检查更新");
             } finally {
+                pendingUserUpdate = false;
                 updating = false;
             }
         }, "auto-update").start();

@@ -111,6 +111,14 @@ public class BeatDetectorTest {
         assertFalse(BridgeListenerService.allowsBeat(null));
     }
 
+    @Test public void ignoresGentleVocalAndAcousticFluctuations() {
+        BeatDetector d = new BeatDetector();
+        double[] gentle = {0.06, 0.09, 0.11, 0.08, 0.12, 0.10, 0.13, 0.09, 0.11, 0.07};
+        for (int i = 0; i < 60; i++) {
+            assertFalse("普通人声和轻音乐起伏不应误判为重鼓点", d.feed(gentle[i % gentle.length], i * 50L).onset);
+        }
+    }
+
     @Test public void silenceGivesZero() {
         BeatDetector d = new BeatDetector();
         BeatDetector.Result r = null;

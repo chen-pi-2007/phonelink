@@ -336,7 +336,7 @@ body.gl-on::before, body.theme-tunnel::before {
   content: ''; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 1;
   pointer-events: none; background: linear-gradient(#10101073, #10101026 32%, #1010104d 62%, #1010108c);
 }
-body.theme-dust::before { background: linear-gradient(#101010a8, #1010108c 36%, #101010a3 62%, #101010c2); }
+body.theme-dust::before { background: linear-gradient(#10101094, #10101059 38%, #10101070 64%, #101010b8); }
 .sw-dust { background: radial-gradient(circle at 50% 50%, rgba(255,255,255,.9) 0 1px, transparent 2px) 0 0/6px 6px, linear-gradient(135deg, #b0457a, #3a4cc8); }
 .sw-nebula { background: radial-gradient(ellipse at 50% 50%, #000 0 18%, transparent 19%), repeating-radial-gradient(circle at 50% 50%, rgba(160,140,255,.9) 0 1px, transparent 2px 6px), #050612; }
 .sw-rain { background: repeating-linear-gradient(100deg, transparent 0 6px, rgba(150,200,255,.7) 7px, transparent 8px 14px), linear-gradient(#2a0b3a, #07040c); }

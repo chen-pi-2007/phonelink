@@ -188,8 +188,14 @@
       if (this.disabled) return;
       updAsked = true;
       PL.send({ t: 'cmd', c: 'update' });
-      this.textContent = '已通知主手机更新，装完会自动重连';
+      this.textContent = '已通知主手机，请留意主手机通知栏确认安装';
     });
+  });
+  PL.on('hostUpd', function (m) {
+    if (m && m.text) {
+      updAsked = true;
+      document.getElementById('set-hostupd').textContent = m.text;
+    }
   });
 
   // 副屏自己有新版：齿轮小红点，设置里点“检查更新”安装
