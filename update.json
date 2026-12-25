@@ -1,13 +1,13 @@
 {
-  "versionCode": 50,
-  "versionName": "0.11.3",
-  "notes": "大幅降低背景渲染与跨层通信功耗，增强双源歌词句首对齐与输出设备延迟记忆，美化连接状态升级提示，修复高德/百度导航通知提取、翻页手势及蓝牙半开重连阻塞。",
-  "sha256": "020abf95ac0b4da21cae2e3f681eeeb512cb90df396553848bac61f70094a010",
-  "size": 314454,
+  "versionCode": 51,
+  "versionName": "0.11.4",
+  "notes": "增强星河/流光/黑胶/隧道及3D主题的底鼓瞬态打击感并拉开三档梯度，开放本地音乐播放器律动；修复无播放器或蓝牙绝对音量下副屏调音量回退，统一网易云/QQ/酷狗词曲署名过滤，将连接升级提示调整为与绿点同尺寸同位置的黄色小上箭头。",
+  "sha256": "6d2e2fc4ab5839862d93ae17de2c3305c67c2c3bdff629e8bf66182d0f185ad6",
+  "size": 315902,
   "apk": [
-    "https://gitee.com/Chenpi167/phonelink/raw/bb8fd6829c856a479fd4be5d54f1728b01e8ebe1/dist/PhoneLink-v0.11.3.apk",
-    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/bb8fd6829c856a479fd4be5d54f1728b01e8ebe1/dist/PhoneLink-v0.11.3.apk",
-    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.11.3/PhoneLink-v0.11.3.apk",
-    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.11.3/PhoneLink-v0.11.3.apk"
+    "https://gitee.com/Chenpi167/phonelink/raw/7a18a44e8f2756776f3b05ebbc483a7189b8978f/dist/PhoneLink-v0.11.4.apk",
+    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/7a18a44e8f2756776f3b05ebbc483a7189b8978f/dist/PhoneLink-v0.11.4.apk",
+    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.11.4/PhoneLink-v0.11.4.apk",
+    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.11.4/PhoneLink-v0.11.4.apk"
   ]
 }
