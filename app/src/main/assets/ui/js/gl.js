@@ -118,19 +118,20 @@
     if (!mode || document.hidden) return;
     var dt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0;
     lastFrame = now;
-    var st = (PL.bg && PL.bg.state) || { punch: 0, glow: 0 };
-    var beat = Math.min(1, st.punch * .8 + st.glow * .25 + st.spark * .25);
+    var st = (PL.bg && PL.bg.state) || { punch: 0, glow: 0, kick: 0 };
+    var kick = st.kick != null ? st.kick : st.punch;
+    var beat = Math.min(1.5, kick * .85 + st.glow * .25 + st.spark * .2);
     // 累加每帧位移。用总播放时间乘当前速度会把整段历史位移随每次鼓点重新计算，导致粒子倒跳。
     elapsed += dt;
     var t = elapsed;
-    mat.uniforms.uTravel.value += dt * (mode === 'nebula' ? 0.6 + beat * 2.4 : 1 + beat * 0.8);
+    mat.uniforms.uTravel.value += dt * (mode === 'nebula' ? 0.6 + beat * 3.4 + kick * 2.2 : 1 + beat * 1.4 + kick * 1.2);
     mat.uniforms.uTime.value = t;
     mat.uniforms.uBeat.value = beat;
-    // 相机：慢速环绕漂移 + 节拍推近（与 2D 主题同一套节拍事件）
+    // 相机：慢速环绕漂移 + 底鼓瞬间清晰推近（与 2D 主题同一套鼓点冲击值）
     var base = mode === 'nebula' ? 0.6 : 4;
     camera.position.x = Math.sin(t * 0.08) * (mode === 'dust' ? 0.9 : 0.3);
     camera.position.y = Math.sin(t * 0.06 + 1) * (mode === 'dust' ? 0.5 : 0.2);
-    camera.position.z = base - st.punch * (mode === 'dust' ? 0.38 : 0.15);
+    camera.position.z = base - kick * (mode === 'dust' ? 0.58 : mode === 'nebula' ? 0.32 : 0.26);
     camera.lookAt(0, 0, mode === 'nebula' ? -5 : 0);
     if (mode === 'rain') camera.rotation.z = Math.sin(t * 0.05) * 0.03;
     renderer.render(scene, camera);

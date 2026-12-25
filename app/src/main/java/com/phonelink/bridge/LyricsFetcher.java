@@ -212,7 +212,9 @@ final class LyricsFetcher {
             yrc = l.optJSONObject("yrc") != null ? l.optJSONObject("yrc").optString("lyric") : "";
             lrc = l.optJSONObject("lrc") != null ? l.optJSONObject("lrc").optString("lyric") : "";
         }
-        List<YrcParser.Line> lines = YrcParser.parse(yrc);
+        List<YrcParser.Line> raw = YrcParser.parse(yrc);
+        List<YrcParser.Line> lines = new ArrayList<>();
+        for (YrcParser.Line ln : raw) if (!KrcParser.isCredit(ln, t)) lines.add(ln);
         if (lines.isEmpty() && lrc.isEmpty()) return false;
         if (!lines.isEmpty()) msg.put("lines", toJson(lines));
         else msg.put("lrc", stripCredits(lrc, title));
@@ -296,8 +298,7 @@ final class LyricsFetcher {
         StringBuilder sb = new StringBuilder();
         for (String line : lrc.split("\n")) {
             String body = line.replaceAll("^(\\[[^\\]]*\\])+", "").trim();
-            if (body.matches("^(作词|作曲|编曲|制作人|混音|母带|和声|吉他|贝斯|鼓|录音|监制|出品|发行|OP|SP|词|曲)\\s*[:：].*")) continue;
-            if (body.matches("(?i)^(lyrics|composed|produced|arranged|written|music|mixed|mastered)( by)?\\s*[:：].*")) continue;
+            if (KrcParser.isCreditText(body)) continue;
             if (title != null && !title.isEmpty() && body.startsWith(title) && body.contains(" - ")) continue; // QQ 开头的“歌名 - 歌手”
             sb.append(line).append('\n');
         }

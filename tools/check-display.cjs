@@ -332,6 +332,54 @@ async function simulated(browser) {
   assert.equal(await page.evaluate(() => commands.length), count);
   console.log('快速断开重连后再次断开：离线状态保留，未向新设备发送旧音量命令');
   await page.close();
+
+  // 鼓点打击感验证：星河与流光在重拍时驱动背景和封面清晰缩放，且 轻柔 < 标准 < 强劲
+  const kickPage = await browser.newPage({ viewport: portrait });
+  watch(kickPage);
+  await kickPage.addInitScript(() => {
+    window.PLNative = { send: () => {}, version: () => '0.11.4', elapsedMs: () => Math.round(performance.now()),
+      pickHost: () => {}, checkUpdate: () => {}, reconnect: () => {} };
+  });
+  await kickPage.goto(url);
+  await kickPage.evaluate(() => {
+    PL.onMessage({ t: 'conn', up: true, name: '主手机' });
+    PL.onMessage({ t: 'state', pkg: 'com.tencent.qqmusic', app: 'QQ音乐', title: '鼓点测试', artist: '测试',
+      playing: true, pos: 5000, duration: 180000, speed: 1, localAt: Math.round(performance.now()), clockRtt: 10 });
+  });
+  await kickPage.waitForTimeout(120);
+  const sampleKick = async (theme, motion) => {
+    await kickPage.evaluate(({ theme, motion }) => {
+      PL.setTheme(theme);
+      document.querySelector('[data-motion="' + motion + '"]').click();
+    }, { theme, motion });
+    await kickPage.waitForTimeout(185); // 避开 160ms 鼓点冷却窗，确保每档都触发真实重拍
+    await kickPage.evaluate(() => {
+      PL.onMessage({ t: 'beat', age: 0, e: 0.96, onset: true, b: [0.95, 0.88, 0.18, 0.1, 0.05, 0.05, 0.05, 0.05] });
+    });
+    await kickPage.waitForTimeout(55);
+    return kickPage.evaluate(() => {
+      const parseScale = tf => {
+        const m = /scale\(([\d.]+)\)/.exec(tf || '');
+        return m ? parseFloat(m[1]) : 1;
+      };
+      return {
+        kick: PL.bg.state.kick || 0,
+        wrapScale: parseScale(document.getElementById('cover-wrap').style.transform),
+        bgScale: parseScale(document.getElementById('bg').style.transform)
+      };
+    });
+  };
+  const softK = await sampleKick('galaxy', 'soft');
+  const normK = await sampleKick('galaxy', 'normal');
+  const strongK = await sampleKick('flow', 'strong');
+  assert.ok(normK.kick > softK.kick && strongK.kick > normK.kick,
+    '鼓点冲击应按档位递增 ' + JSON.stringify({ softK, normK, strongK }));
+  assert.ok(normK.wrapScale > 1.035 && strongK.wrapScale > 1.06,
+    '重鼓时封面应清晰弹性缩放 ' + JSON.stringify({ normK, strongK }));
+  assert.ok(normK.bgScale > 1.055 && strongK.bgScale > 1.07,
+    '重鼓时背景应有清晰推拉感 ' + JSON.stringify({ normK, strongK }));
+  await kickPage.close();
+  console.log('鼓点打击感：星河与流光重拍冲击、封面弹性与三档梯度通过');
 }
 
 async function touchLayout(browser) {

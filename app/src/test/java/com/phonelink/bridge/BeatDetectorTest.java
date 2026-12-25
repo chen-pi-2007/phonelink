@@ -98,6 +98,19 @@ public class BeatDetectorTest {
         assertEquals("{\"t\":\"beat\",\"at\":12345,\"e\":0.76,\"onset\":true,\"b\":[0.5,0.25,0.125,0.0,0.0,0.0,0.0,0.01]}", json);
     }
 
+    @Test public void allowsBeatForLocalPlayersAndBlocksVideoSocialApps() {
+        assertTrue(BridgeListenerService.allowsBeat("com.tencent.qqmusic"));
+        assertTrue(BridgeListenerService.allowsBeat("com.android.bbkmusic"));
+        assertTrue(BridgeListenerService.allowsBeat("com.maxmpz.audioplayer"));
+        assertTrue(BridgeListenerService.allowsBeat("com.salt.music"));
+        assertTrue(BridgeListenerService.allowsBeat("org.videolan.vlc"));
+        assertFalse(BridgeListenerService.allowsBeat("com.ss.android.ugc.aweme"));
+        assertFalse(BridgeListenerService.allowsBeat("com.tencent.mm"));
+        assertFalse(BridgeListenerService.allowsBeat("tv.danmaku.bili"));
+        assertFalse(BridgeListenerService.allowsBeat(""));
+        assertFalse(BridgeListenerService.allowsBeat(null));
+    }
+
     @Test public void silenceGivesZero() {
         BeatDetector d = new BeatDetector();
         BeatDetector.Result r = null;

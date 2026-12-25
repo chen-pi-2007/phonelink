@@ -268,9 +268,22 @@ public class BridgeListenerService extends NotificationListenerService {
         return new String[]{title, artist, null};
     }
 
-    /** 律动只在：已连接 + 正在播放 + 白名单 App + 有麦克风权限 时运行 */
+    /** 视频/社交等非音乐应用不自动开启律动采集，避免刷视频时额外耗电；其他所有正规音乐/本地播放器均自动支持律动 */
+    private static final java.util.Set<String> NO_BEAT_PKGS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "com.ss.android.ugc.aweme", "com.ss.android.ugc.aweme.lite",
+            "com.smile.gifmaker", "com.kuaishou.nebula",
+            "com.tencent.mm", "com.tencent.mobileqq",
+            "tv.danmaku.bili", "com.bilibili.app.in",
+            "com.qiyi.video", "com.tencent.qqlive", "com.youku.phone",
+            "com.google.android.youtube", "com.xingin.xhs"));
+
+    static boolean allowsBeat(String pkg) {
+        return pkg != null && !pkg.isEmpty() && !NO_BEAT_PKGS.contains(pkg);
+    }
+
+    /** 律动只在：已连接 + 正在播放 + 非视频社交类播放器 + 有麦克风权限 时运行 */
     private void updateBeat(String pkg, boolean playing) {
-        boolean want = displayWantsBeat && out != null && playing && BEAT_PKGS.contains(pkg)
+        boolean want = displayWantsBeat && out != null && playing && allowsBeat(pkg)
                 && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
                    == android.content.pm.PackageManager.PERMISSION_GRANTED;
         if (want) beat.start(); else beat.stop();
@@ -452,6 +465,7 @@ public class BridgeListenerService extends NotificationListenerService {
             if (c == null) {
                 snapshotNow();
                 o.put("none", true);
+                putVolume(o);
                 o.put("players", installedPlayers()); // 副屏可以点一个直接开播
                 send(o);
                 beat.stop();                   // 播放器都没了：停掉频谱采集，省电
@@ -807,14 +821,29 @@ public class BridgeListenerService extends NotificationListenerService {
                 android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
                 int st = android.media.AudioManager.STREAM_MUSIC;
                 int max = am.getStreamMaxVolume(st);
+                int before = am.getStreamVolume(st);
+                int dir = o.optInt("d");
                 int target;
                 if (o.has("v")) target = o.optInt("v");
                 else {
                     // 不用系统的“调一格”：vivo 一格是 150 级里的 30 级，只有 5 档，忽大忽小；自己按 15 档算
                     int step = Math.max(1, Math.round(max / 15f));
-                    target = VolumeStep.next(am.getStreamVolume(st), step, o.optInt("d") > 0);
+                    target = VolumeStep.next(before, step, dir > 0);
                 }
-                am.setStreamVolume(st, Math.max(0, Math.min(max, target)), 0);
+                int clamped = Math.max(0, Math.min(max, target));
+                boolean setOk = false;
+                try {
+                    am.setStreamVolume(st, clamped, 0);
+                    setOk = (clamped == before) || (am.getStreamVolume(st) != before);
+                } catch (SecurityException se) {
+                    Log.w(TAG, "setStreamVolume denied, fallback to adjust", se);
+                }
+                // 部分机型/蓝牙绝对音量下 setStreamVolume 可能被静默忽略，回退到标准 adjustStreamVolume
+                if (!setOk && !o.has("v") && dir != 0) {
+                    am.adjustStreamVolume(st, dir > 0
+                            ? android.media.AudioManager.ADJUST_RAISE
+                            : android.media.AudioManager.ADJUST_LOWER, 0);
+                }
                 JSONObject r = new JSONObject().put("t", "vol");
                 putVolume(r);
                 send(r);

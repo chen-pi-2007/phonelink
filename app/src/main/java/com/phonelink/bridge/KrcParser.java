@@ -65,12 +65,18 @@ final class KrcParser {
         return out;
     }
 
-    /** 署名行（作词、作曲、开头“歌名 - 歌手”）：只在歌曲开头附近过滤，避免误删正文 */
+    /** 署名行（作词、作曲、编曲、制作团队及开头“歌名 - 歌手”）：各曲库统一过滤，避免当成歌词滚动 */
+    static boolean isCreditText(String text) {
+        if (text == null) return true;
+        String t = text.trim();
+        if (t.isEmpty()) return true;
+        if (t.matches("^(词|曲|词曲|词/曲|作词|作曲|编曲|制作人|制作|混音|混音师|混音室|母带|母带工程|和声|合音|配唱|吉他|木吉他|电吉他|贝斯|鼓|钢琴|弦乐|录音|录音室|录音棚|监制|策划|统筹|出品|发行|版权|文案|封面|鸣谢|OP|SP|演唱|原唱|歌手|音乐总监|联合出品|出品方|宣传)\\s*[:：].*")) return true;
+        return t.matches("(?i)^(lyrics|composed|produced|producer|arranged|arranger|written|music|mix|mixed|mixing|master|mastered|mastering|vocal|recording)( by)?\\s*[:：].*");
+    }
+
     static boolean isCredit(YrcParser.Line l, String title) {
         String t = l.text;
-        if (t.isEmpty()) return true;
-        if (t.matches("^(词|曲|作词|作曲|编曲|制作人|混音|母带|和声|吉他|贝斯|鼓|录音|监制|出品|发行|OP|SP|演唱|原唱)\\s*[:：].*")) return true;
-        if (t.matches("(?i)^(lyrics|composed|produced|arranged|written|music)( by)?\\s*[:：].*")) return true;
+        if (isCreditText(t)) return true;
         // 开头的“歌名 - 歌手”行：歌名比对时去掉括号（“打上花火 (烟火)” 对 “打上花火 - 米津玄師”）
         if (l.t >= 20000 || title == null || title.isEmpty() || !t.contains(" - ")) return false;
         String head = LyricsMatch.normalize(t.substring(0, t.indexOf(" - ")));
