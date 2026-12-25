@@ -60,3 +60,19 @@ test('帧率变化时持续音的响应一致，强度调节有界', () => {
   assert.ok(run(30, .5).glow < run(30, 1).glow);
   assert.ok(run(30, 1.4).bands.every(v => v >= 0 && v <= 1));
 });
+
+test('分频去人声：纯人声不触发假鼓点，底鼓突增触发丝滑重鼓脉冲', () => {
+  const r = new Rhythm();
+  for (let t = 0; t <= 400; t += 50) {
+    // 仅中频人声波动，低频极弱
+    r.push({ b: [.006, .006, .02, .55, .7, .45, .15, .05], e: .4, onset: false }, t, 0);
+    r.step(t, 1);
+  }
+  assert.equal(r.state.beat, 0, '纯人声不应触发假重鼓脉冲');
+  assert.ok(r.state.bass < .05, '纯人声不应污染底鼓低频通道');
+  // 底鼓进场（无需主手机 onset 也能在副屏本地检出真重鼓）
+  r.push({ b: [.45, .62, .2, .12, .1, .08, .06, .04], e: .75, onset: false }, 450, 0);
+  const hit = r.step(450, 1);
+  assert.ok(hit.beat > .4, '真实底鼓应产生清晰重鼓脉冲 ' + hit.beat);
+  assert.ok(hit.bass > .25, '真实底鼓应同步拉起 bass 包络 ' + hit.bass);
+});

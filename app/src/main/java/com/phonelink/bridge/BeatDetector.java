@@ -7,10 +7,10 @@ package com.phonelink.bridge;
 final class BeatDetector {
     static final class Result { double e; boolean onset; }
 
-    private static final long PEAK_WINDOW = 3000, AVG_WINDOW = 1000, REFRACTORY = 240;
+    private static final long PEAK_WINDOW = 3000, AVG_WINDOW = 1000, REFRACTORY = 220;
     private static final int SILENT_HOLD_FRAMES = 6;
     private static final long SILENT_KEEPALIVE_MS = 500;
-    private static final double FLOOR = 0.035, BAND_GATE = 0.006;
+    private static final double FLOOR = 0.022, BAND_GATE = 0.006;
     private static final int[] EDGES = {30, 60, 120, 250, 500, 1000, 2000, 4000, 8000};
 
     private int silentFrames;
@@ -92,9 +92,9 @@ final class BeatDetector {
         double avg = n > 0 ? sum / n : energy;
         double previous = size == 0 ? energy : histVal[(head + size - 1) % CAP];
         double rise = energy - previous;
-        // 严格区分清晰底鼓与普通人声/吉他波动：同时约束突增倍率、相对峰值与上升幅度，避免轻音误触发导致背景抽搐。
-        if (n > 0 && energy > FLOOR && energy > avg * 1.42 && r.e >= .46 &&
-                rise > Math.max(0.04, previous * 0.52) && rise >= peak * .24 &&
+        // 平衡灵敏度与防误触：Android Visualizer 低频量化幅度偏小，适度放开底限同时挡住轻柔人声微波动，副屏再结合 8 频段做去人声校验。
+        if (n > 0 && energy > FLOOR && energy > avg * 1.32 && r.e >= .44 &&
+                rise > Math.max(0.032, previous * 0.52) && rise >= peak * .20 &&
                 now - lastOnset >= REFRACTORY) {
             r.onset = true;
             lastOnset = now;

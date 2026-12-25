@@ -347,22 +347,23 @@ async function simulated(browser) {
       playing: true, pos: 5000, duration: 180000, speed: 1, localAt: Math.round(performance.now()), clockRtt: 10 });
   });
   await kickPage.waitForTimeout(120);
-  // 1) 普通柔和人声/低音（onset=false）不应触发 beat 抽搐，画布缩放恒定 1.03
+  // 1) 纯人声信号（无低频底鼓）不应触发假 beat 抽搐，画布缩放恒定 1.03
   await kickPage.evaluate(() => {
     PL.setTheme('galaxy');
-    PL.onMessage({ t: 'beat', age: 0, e: 0.3, onset: false, b: [0.35, 0.3, 0.4, 0.45, 0.3, 0.1, 0.05, 0.05] });
+    PL.onMessage({ t: 'beat', age: 0, e: 0.3, onset: false, b: [0.005, 0.005, 0.03, 0.45, 0.55, 0.35, 0.1, 0.05] });
   });
   await kickPage.waitForTimeout(60);
   const calm = await kickPage.evaluate(() => ({
     beat: PL.bg.state.beat || 0,
+    spring: PL.bg.state.spring || 0,
     bgTf: document.getElementById('bg').style.transform || '',
     wrapTf: document.getElementById('cover-wrap').style.transform || ''
   }));
-  assert.equal(calm.beat, 0, '无鼓点普通声音不应触发 beat ' + JSON.stringify(calm));
+  assert.equal(calm.beat, 0, '纯人声不应触发假重鼓 ' + JSON.stringify(calm));
   assert.match(calm.bgTf, /scale\(1\.03\)/, '背景画布应保持恒定缩放，不随音频抽搐');
-  assert.equal(calm.wrapTf, '', '无鼓点时封面不应抖动');
+  assert.equal(calm.wrapTf, '', '纯人声时封面不应抖动');
 
-  // 2) 清晰重拍（onset=true）时按 轻柔 < 标准 < 强劲 丝滑响应，且背景画布仍不抽搐缩放
+  // 2) 清晰底鼓（即使主手机未报 onset）也能触发弹簧律动，且 轻柔 < 标准 < 强劲，画布仍不抽搐缩放
   const sampleBeat = async (theme, motion) => {
     await kickPage.evaluate(({ theme, motion }) => {
       PL.setTheme(theme);
@@ -370,16 +371,16 @@ async function simulated(browser) {
     }, { theme, motion });
     await kickPage.waitForTimeout(260);
     await kickPage.evaluate(() => {
-      PL.onMessage({ t: 'beat', age: 0, e: 0.96, onset: true, b: [0.95, 0.88, 0.18, 0.1, 0.05, 0.05, 0.05, 0.05] });
+      PL.onMessage({ t: 'beat', age: 0, e: 0.92, onset: true, b: [0.78, 0.86, 0.22, 0.1, 0.08, 0.05, 0.05, 0.05] });
     });
-    await kickPage.waitForTimeout(55);
+    await kickPage.waitForTimeout(65);
     return kickPage.evaluate(() => {
       const parseScale = tf => {
         const m = /scale\(([\d.]+)\)/.exec(tf || '');
         return m ? parseFloat(m[1]) : 1;
       };
       return {
-        beat: PL.bg.state.beat || 0,
+        spring: PL.bg.state.spring || 0,
         wrapScale: parseScale(document.getElementById('cover-wrap').style.transform),
         bgScale: parseScale(document.getElementById('bg').style.transform)
       };
@@ -388,13 +389,13 @@ async function simulated(browser) {
   const softB = await sampleBeat('galaxy', 'soft');
   const normB = await sampleBeat('galaxy', 'normal');
   const strongB = await sampleBeat('flow', 'strong');
-  assert.ok(normB.beat > softB.beat && strongB.beat > normB.beat,
-    '真鼓点响应应按档位递增 ' + JSON.stringify({ softB, normB, strongB }));
-  assert.ok(normB.wrapScale > 1.01 && strongB.wrapScale <= 1.06,
-    '重鼓封面轻弹应清晰克制 ' + JSON.stringify({ normB, strongB }));
+  assert.ok(normB.spring > softB.spring && strongB.spring > normB.spring,
+    '弹簧鼓点响应应按档位递增 ' + JSON.stringify({ softB, normB, strongB }));
+  assert.ok(normB.wrapScale > 1.02 && strongB.wrapScale <= 1.09,
+    '重鼓封面弹簧轻弹应清晰有质感 ' + JSON.stringify({ normB, strongB }));
   assert.equal(normB.bgScale, 1.03, '背景画布在重鼓时也不应缩放抽搐');
   await kickPage.close();
-  console.log('防抽搐与丝滑鼓点：无鼓点零抖动、重鼓丝滑响应及恒定画布通过');
+  console.log('分频去人声与弹簧律动：纯人声零误触、重鼓弹簧弹性及恒定画布通过');
 }
 
 async function touchLayout(browser) {

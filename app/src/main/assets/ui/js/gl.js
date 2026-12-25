@@ -10,38 +10,39 @@
 
   var VERT = [
     'attribute vec3 aSeed; attribute vec3 aColor;',
-    'uniform float uTime; uniform float uTravel; uniform float uBeat; uniform float uWave; uniform float uMode; uniform float uSize;',
+    'uniform float uTime; uniform float uTravel; uniform float uBass; uniform float uBeat; uniform float uWave; uniform float uMode; uniform float uSize;',
     'varying vec3 vColor; varying float vAlpha; varying float vDust;',
     'void main() {',
     '  vec3 p = position;',
     '  float t = uTime;',
     '  vDust = uMode < 0.5 ? 1.0 : 0.0;',
-    '  if (uMode < 0.5) {',                       // 封面星尘：高密度还原封面画面，丝绸微浪 + 重鼓同心深度波纹（不炸散、不缩放镜头）
+    '  if (uMode < 0.5) {',                       // 封面星尘：高密度清晰浮雕 + 低频立体呼吸 + 重鼓同心波纹（不炸散、不缩放镜头）
     '    float dist = length(p.xy);',
-    '    float silk = sin(p.x * 2.1 + t * 0.7) * 0.055 + cos(p.y * 2.0 - t * 0.55) * 0.055;',
-    '    float ripple = sin(dist * 6.5 - uWave) * exp(-dist * 0.55) * uBeat * 0.24;',
-    '    p.z += silk + ripple;',
+    '    float silk = sin(p.x * 2.1 + t * 0.8) * 0.06 + cos(p.y * 2.0 - t * 0.65) * 0.06;',
+    '    float relief = p.z * (1.0 + uBass * 1.35 + uBeat * 0.9);',
+    '    float ripple = sin(dist * 6.2 - uWave) * exp(-dist * 0.48) * (uBass * 0.12 + uBeat * 0.34);',
+    '    p.z = relief + silk + ripple;',
     '    vec4 mv = modelViewMatrix * vec4(p, 1.0);',
     '    gl_Position = projectionMatrix * mv;',
-    '    gl_PointSize = uSize * (3.6 / -mv.z);',
-    '    vColor = aColor * (0.92 + max(0.0, ripple) * 0.9);',
+    '    gl_PointSize = uSize * (3.6 / -mv.z) * (1.0 + max(0.0, ripple) * 0.25);',
+    '    vColor = aColor * (0.90 + uBass * 0.18 + max(0.0, ripple) * 1.1);',
     '    float edgeFade = 1.0 - smoothstep(1.22, 1.48, max(abs(p.x), abs(p.y)));',
-    '    vAlpha = 0.88 * edgeFade;',
+    '    vAlpha = 0.90 * edgeFade;',
     '    return;',
-    '  } else if (uMode < 1.5) {',                // 星云隧道：粒子在圆柱面上匀速巡航，重鼓时丝滑加速推进
+    '  } else if (uMode < 1.5) {',                // 星云隧道：随低音径向呼吸 + 重鼓弹簧丝滑冲刺
     '    float z = mod(p.z + uTravel, 12.0) - 10.0;',
-    '    float r = 1.15 + aSeed.x * 1.55 + sin(z * 0.55 + t * 0.8) * 0.12;',
+    '    float r = 1.15 + aSeed.x * 1.55 + sin(z * 0.55 + t * 0.8) * 0.14 + uBass * 0.22 + uBeat * 0.18;',
     '    float a = p.x + z * 0.11 + t * 0.04;',
     '    p = vec3(cos(a) * r, sin(a) * r * 0.85, z);',
-    '  } else {',                                 // 雨夜霓虹：雨丝平稳飘落，重鼓时柔和加速
+    '  } else {',                                 // 雨夜霓虹：雨丝随低音与重鼓丝滑提速
     '    p.y = mod(p.y - uTravel * (1.5 + aSeed.x * 1.1), 6.0) - 3.0;',
     '  }',
     '  vec4 mv = modelViewMatrix * vec4(p, 1.0);',
     '  gl_Position = projectionMatrix * mv;',
-    '  float s = uSize * (0.62 + aSeed.y) * (1.0 + uBeat * 0.22);',
+    '  float s = uSize * (0.62 + aSeed.y) * (1.0 + uBass * 0.28 + uBeat * 0.35);',
     '  gl_PointSize = s * (3.0 / -mv.z);',
     '  vColor = aColor;',
-    '  vAlpha = clamp(1.4 - (-mv.z) * 0.09, 0.0, 1.0) * (0.34 + uBeat * 0.22);',
+    '  vAlpha = clamp(1.4 - (-mv.z) * 0.09, 0.0, 1.0) * (0.34 + uBass * 0.22 + uBeat * 0.30);',
     '}'
   ].join('\n');
   var FRAG = [
@@ -79,7 +80,7 @@
     });
     mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: { uTime: { value: 0 }, uTravel: { value: 0 }, uBeat: { value: 0 }, uWave: { value: 0 }, uMode: { value: 0 }, uSize: { value: 9 }, uRain: { value: 0 } }
+      uniforms: { uTime: { value: 0 }, uTravel: { value: 0 }, uBass: { value: 0 }, uBeat: { value: 0 }, uWave: { value: 0 }, uMode: { value: 0 }, uSize: { value: 9 }, uRain: { value: 0 } }
     });
     return true;
   }
@@ -147,34 +148,35 @@
     if (!mode || document.hidden) return;
     var dt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0;
     lastFrame = now;
-    var st = (PL.bg && PL.bg.state) || { beat: 0, ambient: 0 };
-    var beat = st.beat || 0;
-    var amb = st.ambient || 0;
+    var st = (PL.bg && PL.bg.state) || { bass: 0, spring: 0, beat: 0 };
+    var bass = st.bass || 0;
+    var spring = st.spring != null ? st.spring : (st.beat || 0);
     elapsed += dt;
     var t = elapsed;
-    // 连续速度积分：无鼓点时柔和匀速巡航，清晰重鼓时丝滑加速推进，绝不跳变抽搐
-    mat.uniforms.uTravel.value += dt * (mode === 'nebula' ? 0.55 + amb * 0.8 + beat * 2.2 : 0.95 + amb * 0.5 + beat * 1.1);
-    mat.uniforms.uWave.value += dt * (2.6 + beat * 3.8);
+    // 连续速度积分：平时优雅巡航，低音与弹簧重鼓到来时明显丝滑加速，绝不跳变抽搐
+    mat.uniforms.uTravel.value += dt * (mode === 'nebula' ? 0.60 + bass * 2.2 + spring * 4.2 : 1.0 + bass * 1.4 + spring * 2.4);
+    mat.uniforms.uWave.value += dt * (2.6 + bass * 3.0 + spring * 5.2);
     mat.uniforms.uTime.value = t;
-    mat.uniforms.uBeat.value = beat;
-    // 镜头彻底取消音频缩放，只保留柔和电影感慢速视差漂移
+    mat.uniforms.uBass.value = bass;
+    mat.uniforms.uBeat.value = spring;
+    // 镜头不做丑陋的前后放大推拉，只做平滑电影感视差摆动（封面星尘随重鼓优雅侧倾透视）
     if (mode === 'dust') {
-      camera.position.x = Math.sin(t * 0.14) * 0.42;
-      camera.position.y = Math.cos(t * 0.11) * 0.24;
+      camera.position.x = Math.sin(t * 0.16) * (0.48 + spring * 0.26);
+      camera.position.y = Math.cos(t * 0.13) * (0.26 + bass * 0.14);
       camera.position.z = innerWidth > innerHeight ? 3.45 : 3.95;
       camera.rotation.z = 0;
       camera.lookAt(0, 0, 0);
     } else if (mode === 'nebula') {
-      camera.position.x = Math.sin(t * 0.08) * 0.25;
-      camera.position.y = Math.sin(t * 0.06 + 1) * 0.18;
+      camera.position.x = Math.sin(t * 0.09) * (0.26 + spring * 0.12);
+      camera.position.y = Math.sin(t * 0.07 + 1) * (0.18 + bass * 0.10);
       camera.position.z = 0.6;
       camera.lookAt(0, 0, -5);
     } else {
-      camera.position.x = Math.sin(t * 0.07) * 0.25;
-      camera.position.y = Math.sin(t * 0.05 + 1) * 0.18;
+      camera.position.x = Math.sin(t * 0.08) * (0.26 + spring * 0.10);
+      camera.position.y = Math.sin(t * 0.06 + 1) * 0.18;
       camera.position.z = 4.0;
       camera.lookAt(0, 0, 0);
-      camera.rotation.z = Math.sin(t * 0.05) * 0.025;
+      camera.rotation.z = Math.sin(t * 0.06) * (0.025 + spring * 0.02);
     }
     renderer.render(scene, camera);
   }
