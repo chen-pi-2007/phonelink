@@ -7,6 +7,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -32,6 +33,8 @@ final class LyricsFetcher {
     private volatile String wanted;
 
     static String key(String title, String artist) { return (title == null ? "" : title) + "|" + (artist == null ? "" : artist); }
+
+    void close() { pool.shutdownNow(); }
 
     void fetch(String title, String artist, Callback cb) { fetch(null, title, artist, 0, cb); }
 
@@ -59,28 +62,68 @@ final class LyricsFetcher {
             msg.put("duration", durationMs);
             msg.put("lines", new JSONArray());
         } catch (Exception ignored) {}
-        boolean qqFirst = pkg != null && pkg.startsWith("com.tencent.qqmusic");
-        // 酷狗逐字歌词优先。逐行歌词仅在句首点亮。
-        String[] order = qqFirst ? new String[]{"kugou", "qq", "netease"} : new String[]{"kugou", "netease", "qq"};
+        boolean isQQ = pkg != null && pkg.startsWith("com.tencent.qqmusic");
+        boolean isNetease = pkg != null && pkg.startsWith("com.netease.cloudmusic");
+        // 同平台时间轴最准：网易云优先试自家逐字 yrc；QQ 音乐用自家逐行 LRC 锚定校准酷狗逐字 KRC。
+        String[] order = isNetease ? new String[]{"netease", "kugou", "qq"}
+                : isQQ ? new String[]{"kugou", "qq", "netease"}
+                : new String[]{"kugou", "netease", "qq"};
         int errors = 0;
+        String neteaseRefLrc = null, neteaseRefTrans = null;
         for (String src : order) {
             if (!request.equals(wanted)) return null; // 每换一个来源前看一眼：已经换歌就放弃
             try {
-                boolean ok = "kugou".equals(src) ? loadKugou(msg, title, artist, durationMs)
-                        : "qq".equals(src) ? loadQQ(msg, title, artist, durationMs)
-                        : loadNetease(msg, title, artist, durationMs);
-                if (ok) return msg;
+                if ("netease".equals(src)) {
+                    boolean ok = loadNetease(msg, title, artist, durationMs);
+                    if (ok) {
+                        // 网易云若只有逐行 lrc 而无逐字 lines，暂存作为参考时间轴，继续尝试用它锚定酷狗逐字 KRC
+                        if (isNetease && msg.optJSONArray("lines").length() == 0 && msg.has("lrc")) {
+                            neteaseRefLrc = msg.optString("lrc");
+                            neteaseRefTrans = msg.optString("tlrc");
+                            msg.remove("lrc"); msg.remove("tlrc"); msg.remove("src");
+                            continue;
+                        }
+                        return msg;
+                    }
+                } else if ("kugou".equals(src)) {
+                    String refLrc = neteaseRefLrc, refTrans = neteaseRefTrans;
+                    if (isQQ && refLrc == null) {
+                        try {
+                            String[] qqRef = fetchQQLrcAndTrans(LyricsMatch.searchTitle(title), artist, durationMs);
+                            if (qqRef != null) { refLrc = qqRef[0]; refTrans = qqRef[1]; }
+                        } catch (Exception ignored) {}
+                    }
+                    if (loadKugou(msg, title, artist, durationMs, refLrc, refTrans)) return msg;
+                    // 酷狗没搜到逐字，但前面已拿到同源逐行歌词，直接采用避免重复请求
+                    if (refLrc != null && !refLrc.isEmpty()) {
+                        msg.put("lrc", stripCredits(refLrc, title));
+                        if (refTrans != null && !refTrans.isEmpty()) msg.put("tlrc", refTrans);
+                        msg.put("src", isQQ ? "qq" : "netease");
+                        return msg;
+                    }
+                } else {
+                    if (loadQQ(msg, title, artist, durationMs)) return msg;
+                }
             } catch (Exception e) {
                 errors++;
                 Log.w(TAG, src + " lyrics failed: " + e);
             }
         }
+        if (neteaseRefLrc != null && !neteaseRefLrc.isEmpty()) {
+            try {
+                msg.put("lrc", stripCredits(neteaseRefLrc, title));
+                if (neteaseRefTrans != null && !neteaseRefTrans.isEmpty()) msg.put("tlrc", neteaseRefTrans);
+                msg.put("src", "netease");
+                return msg;
+            } catch (Exception ignored) {}
+        }
         if (errors > 0) { try { msg.put("err", true); } catch (Exception ignored) {} } // 有来源是网络失败：结果不可信，不缓存
         return msg;
     }
 
-    /** 酷狗曲库（周杰伦等网易云没有的歌也有）：KRC 逐字歌词 + 翻译 */
-    private boolean loadKugou(JSONObject msg, String title, String artist, long durationMs) throws Exception {
+    /** 酷狗曲库（周杰伦等网易云没有的歌也有）：KRC 逐字歌词 + 翻译；若有同源参考 LRC 则做句首锚定对齐 */
+    private boolean loadKugou(JSONObject msg, String title, String artist, long durationMs,
+                              String refLrc, String refTrans) throws Exception {
         String t = LyricsMatch.searchTitle(title);
         String kw = (artist == null || artist.isEmpty() ? "" : artist + " - ") + t;
         JSONObject r = new JSONObject(get("https://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword="
@@ -109,9 +152,16 @@ final class LyricsFetcher {
         List<YrcParser.Line> lines = new ArrayList<>();
         for (YrcParser.Line l : all) if (!KrcParser.isCredit(l, t)) lines.add(l);
         if (lines.size() < 3) return false;
-        // 外文歌没带翻译：去 QQ 曲库补一份翻译
+        if (refLrc != null && !refLrc.isEmpty()) {
+            LyricsAligner.align(lines, stripCredits(refLrc, title));
+        }
+        // 外文歌没带翻译：优先复用已取到的同源翻译，否则去 QQ 曲库补一份
         if (tr == null && !hasCjk(lines)) {
-            try { String tl = qqTrans(t, artist, durationMs); if (!tl.isEmpty()) msg.put("tlrc", tl); } catch (Exception ignored) {}
+            if (refTrans != null && !refTrans.isEmpty()) {
+                msg.put("tlrc", refTrans);
+            } else {
+                try { String tl = qqTrans(t, artist, durationMs); if (!tl.isEmpty()) msg.put("tlrc", tl); } catch (Exception ignored) {}
+            }
         }
         msg.put("lines", toJson(lines));
         msg.put("src", "kugou");
@@ -145,37 +195,51 @@ final class LyricsFetcher {
                 .getJSONObject("req").getJSONObject("data");
     }
 
-    /** 网易云：逐字歌词（yrc）优先，没有就逐行；附带中文翻译（tlyric） */
+    /** 网易云：优先走 lyric/v1 获取逐字歌词（yrc），不可用时回退旧接口；附带中文翻译（tlyric） */
     private boolean loadNetease(JSONObject msg, String title, String artist, long durationMs) throws Exception {
         String t = LyricsMatch.searchTitle(title);
         long id = search(t, artist, t + " " + (artist == null ? "" : artist), durationMs);
         if (id <= 0) id = search(t, artist, t, durationMs); // 歌手名写法不同（合唱、英文名）时只用歌名再搜一次
         if (id <= 0) return false;
-        JSONObject l = new JSONObject(get("https://music.163.com/api/song/lyric?id=" + id + "&lv=1&tv=-1&yv=1"));
-        String yrc = l.optJSONObject("yrc") != null ? l.optJSONObject("yrc").optString("lyric") : "";
+        JSONObject l = null;
+        try {
+            l = new JSONObject(get("https://music.163.com/api/song/lyric/v1?id=" + id + "&lv=0&kv=0&tv=0&yv=0"));
+        } catch (Exception ignored) {}
+        String yrc = l != null && l.optJSONObject("yrc") != null ? l.optJSONObject("yrc").optString("lyric") : "";
+        String lrc = l != null && l.optJSONObject("lrc") != null ? l.optJSONObject("lrc").optString("lyric") : "";
+        if (yrc.isEmpty() && lrc.isEmpty()) {
+            l = new JSONObject(get("https://music.163.com/api/song/lyric?id=" + id + "&lv=1&tv=-1&yv=1"));
+            yrc = l.optJSONObject("yrc") != null ? l.optJSONObject("yrc").optString("lyric") : "";
+            lrc = l.optJSONObject("lrc") != null ? l.optJSONObject("lrc").optString("lyric") : "";
+        }
         List<YrcParser.Line> lines = YrcParser.parse(yrc);
-        String lrc = l.optJSONObject("lrc") != null ? l.optJSONObject("lrc").optString("lyric") : "";
         if (lines.isEmpty() && lrc.isEmpty()) return false;
         if (!lines.isEmpty()) msg.put("lines", toJson(lines));
         else msg.put("lrc", stripCredits(lrc, title));
-        String tl = l.optJSONObject("tlyric") != null ? l.optJSONObject("tlyric").optString("lyric") : "";
+        String tl = l != null && l.optJSONObject("tlyric") != null ? l.optJSONObject("tlyric").optString("lyric") : "";
         if (!tl.isEmpty()) msg.put("tlrc", tl);
         msg.put("src", "netease");
         return true;
     }
 
+    private String[] fetchQQLrcAndTrans(String t, String artist, long durationMs) throws Exception {
+        String mid = searchQQ(t, artist, t + " " + (artist == null ? "" : artist), durationMs);
+        if (mid == null) mid = searchQQ(t, artist, t, durationMs);
+        if (mid == null) return null;
+        JSONObject d = qqLyric(mid);
+        String lrc = d == null ? "" : b64(d.optString("lyric"));
+        if (lrc.trim().isEmpty() || !lrc.contains("[")) return null;
+        String tr = b64(d.optString("trans")).trim();
+        return new String[]{lrc, tr};
+    }
+
     /** QQ 音乐曲库：和 QQ 音乐 App 里显示的是同一份歌词（逐行）+ 中文翻译 */
     private boolean loadQQ(JSONObject msg, String title, String artist, long durationMs) throws Exception {
         String t = LyricsMatch.searchTitle(title);
-        String mid = searchQQ(t, artist, t + " " + (artist == null ? "" : artist), durationMs);
-        if (mid == null) mid = searchQQ(t, artist, t, durationMs);
-        if (mid == null) return false;
-        JSONObject d = qqLyric(mid);
-        String lrc = b64(d.optString("lyric"));
-        if (lrc.trim().isEmpty() || !lrc.contains("[")) return false;
-        msg.put("lrc", stripCredits(lrc, title));
-        String tr = b64(d.optString("trans"));
-        if (!tr.trim().isEmpty()) msg.put("tlrc", tr);
+        String[] pair = fetchQQLrcAndTrans(t, artist, durationMs);
+        if (pair == null) return false;
+        msg.put("lrc", stripCredits(pair[0], title));
+        if (!pair[1].isEmpty()) msg.put("tlrc", pair[1]);
         msg.put("src", "qq");
         return true;
     }
@@ -287,12 +351,19 @@ final class LyricsFetcher {
     }
 
     private static String read(HttpURLConnection c) throws Exception {
-        try (InputStream in = c.getInputStream()) {
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
-            return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+        try {
+            int code = c.getResponseCode();
+            if (code != 200) throw new IOException("HTTP " + code);
+            try (InputStream in = c.getInputStream()) {
+                ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    bos.write(buf, 0, n);
+                    if (bos.size() > 512 * 1024) throw new IOException("lyric payload too large");
+                }
+                return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+            }
         } finally {
             c.disconnect();
         }

@@ -15,6 +15,7 @@ import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.text.TextUtils;
@@ -60,6 +61,8 @@ public class DisplayActivity extends Activity {
     private volatile boolean running = true;
     private volatile OutputStream out;
     private volatile BluetoothSocket client;
+    private HandlerThread sendThread;
+    private Handler sendHandler;
 
     // 进度插值
     private long basePos, baseAt, duration;
@@ -70,8 +73,15 @@ public class DisplayActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+        }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
                 | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+        sendThread = new HandlerThread("bt-send");
+        sendThread.start();
+        sendHandler = new Handler(sendThread.getLooper());
         buildUi();
         if (Build.VERSION.SDK_INT >= 31 &&
                 checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
@@ -95,6 +105,7 @@ public class DisplayActivity extends Activity {
         ui.removeCallbacksAndMessages(null);
         webReady = false;
         closeQuietly();
+        if (sendThread != null) sendThread.quitSafely();
         synchronized (wake) { wake.notifyAll(); }
         super.onDestroy();
     }
@@ -247,6 +258,9 @@ public class DisplayActivity extends Activity {
             @Override public void onPageFinished(android.webkit.WebView v, String url) {
                 if (!running) return;
                 webReady = true;
+                // WebView 盖住原生后备层后释放已解码的后备位图，避免旧副屏双份占用内存
+                artView.setImageDrawable(null);
+                navIcon.setImageDrawable(null);
                 pushConn();
                 if (!connected) return;
                 String state = snapshot.replay();
@@ -291,7 +305,23 @@ public class DisplayActivity extends Activity {
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
 
+    /** WebView 就绪后仅同步常亮策略所需的播放状态，不再让被盖住的原生后备层重复解码封面位图和重建控件。 */
+    private void syncPlaybackFlags(JSONObject o) {
+        if (o.optBoolean("none")) {
+            playing = false;
+            basePos = duration = 0;
+            return;
+        }
+        duration = o.optLong("duration");
+        basePos = o.optLong("pos");
+        baseAt = o.optLong("localAt", SystemClock.elapsedRealtime());
+        speed = (float) o.optDouble("speed", 1.0);
+        playing = o.optBoolean("playing");
+    }
+
     private void render(JSONObject o) {
+        syncPlaybackFlags(o);
+        if (webReady) return;
         renderSources(o);
         if (o.optBoolean("none")) {
             playing = false;
@@ -387,8 +417,9 @@ public class DisplayActivity extends Activity {
         } catch (Exception ignored) {}
     }
 
-    /** 导航时显示横幅并收起封面，给转向信息让位。o 为 null 或 end 时隐藏。 */
+    /** 导航时显示横幅并收起封面，给转向信息让位。WebView 就绪后由网页接管，避免重复解码 PNG。 */
     private void renderNav(JSONObject o) {
+        if (webReady) return;
         if (o == null || o.optBoolean("end")) {
             navPanel.setVisibility(View.GONE);
             artView.setVisibility(View.VISIBLE);
@@ -595,32 +626,38 @@ public class DisplayActivity extends Activity {
                             JSONObject o = new JSONObject(line);
                             String t = o.optString("t");
                             if ("clock".equals(t)) {
+                                boolean uncalibrated = timing.roundTrip(lastRxAt) < 0;
                                 timing.observe(o.optLong("echo", -1), o.optLong("rx", -1),
                                         o.optLong("tx", -1), lastRxAt);
+                                if (uncalibrated && timing.roundTrip(lastRxAt) >= 0) {
+                                    String patch = session.recalibrate(timing, lastRxAt);
+                                    if (patch != null) {
+                                        ui.post(() -> {
+                                            if (client != s || !running) return;
+                                            toWeb(patch);
+                                        });
+                                    }
+                                }
                                 continue;
                             }
                             if ("beat".equals(t)) {
+                                if (!foreground || !webReady) continue;
                                 long at = timing.localTime(o.optLong("at", -1), lastRxAt);
-                                ui.post(() -> {
-                                    if (!foreground || client != s || !webReady) return;
-                                    try {
-                                        o.put("age", Math.max(0, SystemClock.elapsedRealtime() - at));
-                                        toWeb(o.toString());
-                                    } catch (org.json.JSONException ignored) {}
-                                });
+                                scheduleWebBeat(s, o, at);
                                 continue;
                             }
                             if ("state".equals(t)) {
+                                long rxAt = lastRxAt;
                                 if (o.optBoolean("none")) lastLyricsRaw = null;
-                                if (o.has("posAt") && timing.shouldProbe(lastRxAt)) {
+                                if (o.has("posAt") && timing.shouldProbe(rxAt)) {
                                     sendJson(new JSONObject().put("t", "clock"));
                                 }
-                                o.put("localAt", timing.localTime(o.optLong("posAt", -1), lastRxAt));
-                                o.put("clockRtt", timing.roundTrip(lastRxAt));
+                                o.put("localAt", timing.localTime(o.optLong("posAt", -1), rxAt));
+                                o.put("clockRtt", timing.roundTrip(rxAt));
+                                session.accept(o, rxAt);
                                 final String raw = o.toString();
                                 ui.post(() -> {
                                     if (client != s || !running) return;
-                                    session.accept(o);
                                     toWeb(raw);
                                     render(o);
                                 });
@@ -713,8 +750,8 @@ public class DisplayActivity extends Activity {
                 apkOut.close();
                 apkOut = null;
                 if (Updater.sha256(f).equals(apkSha)) {
-                    setStatus("新版本接收完成，正在安装，稍后自动重启…");
-                    Updater.installRoot(this, f);
+                    setStatus("新版本接收完成，正在安装…");
+                    installDisplayApk(f, false);
                 } else {
                     setStatus("新版本校验失败，已丢弃");
                 }
@@ -724,7 +761,24 @@ public class DisplayActivity extends Activity {
         }
     }
 
-    /** 设置面板里手动检查：有新版就下载并 root 静默安装 */
+    /** 副屏优先走 root 静默安装；未 root 时自动回退到标准安装界面，不再永久卡在“正在安装”。 */
+    private void installDisplayApk(java.io.File f, boolean manual) {
+        if (Updater.installRoot(this, f)) {
+            if (manual) updStatus("正在静默安装，稍后自动重启…");
+            return;
+        }
+        try {
+            Updater.installSession(this, f);
+            if (manual) updStatus("已提交系统安装，请按提示确认");
+        } catch (Exception e) {
+            ui.post(() -> {
+                boolean shown = Updater.promptInstall(this, f);
+                if (manual) updStatus(shown ? "请在系统弹窗中确认安装" : "请先允许安装未知应用后再点更新");
+            });
+        }
+    }
+
+    /** 设置面板里手动检查：有新版就下载并安装（支持 root 静默及非 root 系统安装回退） */
     private void onlineUpdateCheckOnce() {
         new Thread(() -> {
             updStatus("正在检查…");
@@ -734,8 +788,8 @@ public class DisplayActivity extends Activity {
             try {
                 updStatus("正在下载 v" + info.versionName + "…");
                 java.io.File f = Updater.download(this, info, m -> {});
-                updStatus("正在安装 v" + info.versionName + "，稍后自动重启…");
-                Updater.installRoot(this, f);
+                updStatus("正在安装 v" + info.versionName + "…");
+                installDisplayApk(f, true);
             } catch (Exception e) {
                 updStatus("下载或安装失败，点击重试");
             }
@@ -805,9 +859,43 @@ public class DisplayActivity extends Activity {
         }
     };
 
+    private volatile JSONObject pendingWebBeat;
+    private volatile long pendingWebBeatAt;
+    private volatile BluetoothSocket pendingWebBeatConn;
+    private final Runnable deliverWebBeat = new Runnable() {
+        @Override public void run() {
+            JSONObject b = pendingWebBeat;
+            long at = pendingWebBeatAt;
+            BluetoothSocket s = pendingWebBeatConn;
+            pendingWebBeat = null;
+            if (b == null || !foreground || client != s || !webReady) return;
+            try {
+                b.put("age", Math.max(0, SystemClock.elapsedRealtime() - at));
+                toWeb(b.toString());
+            } catch (org.json.JSONException ignored) {}
+        }
+    };
+
+    private void scheduleWebBeat(BluetoothSocket s, JSONObject beat, long at) {
+        boolean first = (pendingWebBeat == null);
+        pendingWebBeat = beat;
+        pendingWebBeatAt = at;
+        pendingWebBeatConn = s;
+        if (first) ui.post(deliverWebBeat);
+    }
+
+    /** JSON 本身就是合法 JS 字面量（仅需转义极罕见的 U+2028/U+2029），省去 Java 二次转义拷贝与网页侧 JSON.parse。 */
+    private static String safeJsJson(String json) {
+        if (json == null || json.isEmpty()) return "null";
+        char first = json.charAt(0);
+        if (first != '{' && first != '[') return JSONObject.quote(json);
+        if (json.indexOf('\u2028') < 0 && json.indexOf('\u2029') < 0) return json;
+        return json.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
+    }
+
     private void toWeb(String json) {
         if (web == null || !webReady) return;
-        web.evaluateJavascript("PL.onMessage(" + JSONObject.quote(json) + ")", null);
+        web.evaluateJavascript("PL.onMessage(" + safeJsJson(json) + ")", null);
     }
 
     private void pushConn() {
@@ -833,9 +921,11 @@ public class DisplayActivity extends Activity {
     }
 
     private void sendJson(JSONObject o) {
-        OutputStream os = out;
-        if (os == null) return;
-        new Thread(() -> {
+        Handler h = sendHandler;
+        if (out == null || h == null) return;
+        h.post(() -> {
+            OutputStream os = out;
+            if (os == null) return;
             try {
                 synchronized (DisplayActivity.this) {
                     if ("clock".equals(o.optString("t"))) o.put("echo", SystemClock.elapsedRealtime());
@@ -843,7 +933,7 @@ public class DisplayActivity extends Activity {
                     os.flush();
                 }
             } catch (Exception ignored) {}
-        }).start();
+        });
     }
 
     private void closeQuietly() {

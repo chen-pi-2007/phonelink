@@ -35,10 +35,10 @@
 
   function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
 
-  // 只在时间标签与原文一致时拆词。保留词间空格，前后空白与 KRC 的整句 trim 对齐。
+  // 只在时间标签与原文一致时拆词。多词要求时标递增变化；单词长拖音（>=600ms）也支持按时长扫亮。
   function timedWords(line) {
     var words = line.words;
-    if (!Array.isArray(words) || words.length < 2) return null;
+    if (!Array.isArray(words) || !words.length) return null;
     var text = '', varied = false;
     for (var i = 0; i < words.length; i++) {
       var w = words[i];
@@ -47,7 +47,30 @@
       if (w.t > words[0].t) varied = true;
       text += w.w;
     }
-    return varied && text.trim() === line.text.trim() ? words : null;
+    var match = text.trim() === String(line.text || '').trim();
+    if (!match) return null;
+    if (words.length === 1) return words[0].d >= 600 ? words : null;
+    return varied ? words : null;
+  }
+
+  function normLine(t) {
+    return String(t || '').replace(/[\s，。,.!?！？、'"“”‘’()（）\[\]【】《》~～·\-—:：;；/]/g, '').toLowerCase();
+  }
+
+  /** 按字符频次扣减匹配同一句，避免叠字句（如“啦啦啦啦啦”）误命中仅含单个相同字的其他歌词行 */
+  function sameLine(a, b) {
+    if (!a || !b) return false;
+    if (a === b) return true;
+    var s = a.length < b.length ? a : b, l = a.length < b.length ? b : a;
+    if (s.length >= 4 && l.indexOf(s) >= 0 && s.length / l.length >= 0.6) return true;
+    if (Math.abs(a.length - b.length) > 3 || s.length < 5) return false;
+    var counts = {}, i, ch, hit = 0;
+    for (i = 0; i < l.length; i++) { ch = l.charAt(i); counts[ch] = (counts[ch] || 0) + 1; }
+    for (i = 0; i < s.length; i++) {
+      ch = s.charAt(i);
+      if (counts[ch] > 0) { counts[ch]--; hit++; }
+    }
+    return hit / l.length >= 0.8;
   }
 
   // 每个词单独画，百分比相对它自己排版后的宽度。停顿时后一个字保持未唱状态。
@@ -76,7 +99,7 @@
   }
 
   var api = { parseLrc: parseLrc, indexAt: indexAt, timedWords: timedWords, wordProgress: wordProgress,
-    stableOffset: stableOffset, attachTrans: attachTrans };
+    stableOffset: stableOffset, attachTrans: attachTrans, normLine: normLine, sameLine: sameLine };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else (window.PL = window.PL || {}).lyrics = api;
 })();

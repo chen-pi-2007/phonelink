@@ -20,6 +20,21 @@ public class YrcParserTest {
         assertEquals("好", l.words.get(1).w);
     }
 
+    @Test public void preservesParenthesizedLyricsAndTiming() {
+        List<YrcParser.Line> ls = YrcParser.parse(
+                "[1000,2000](1000,500,0)爱 (1500,100,0)((1600,1200,0)永远(2800,200,0))\n" +
+                "[3000,1500](3000,600,0)Stay (3600,900,-1)(oh yeah)");
+        assertEquals(2, ls.size());
+        assertEquals("爱 (永远)", ls.get(0).text);
+        assertEquals(4, ls.get(0).words.size());
+        assertEquals("(", ls.get(0).words.get(1).w);
+        assertEquals("永远", ls.get(0).words.get(2).w);
+        assertEquals(")", ls.get(0).words.get(3).w);
+        assertEquals("Stay (oh yeah)", ls.get(1).text);
+        assertEquals("(oh yeah)", ls.get(1).words.get(1).w);
+        assertEquals(900, ls.get(1).words.get(1).d);
+    }
+
     @Test public void ignoresGarbage() {
         assertTrue(YrcParser.parse("").isEmpty());
         assertTrue(YrcParser.parse(null).isEmpty());

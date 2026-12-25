@@ -2,22 +2,32 @@
  * 安卓 11 没有 backdrop-filter：渐变画在很小的离屏画布上再放大，天然就是模糊效果。上限 30 帧。 */
 (function () {
   var PL = window.PL;
-  var cv, g, small, sg, W, H, dpr;
+  var cv, g, small, sg, smallShade, fullShade, wrapEl, offEl, W, H, dpr;
+  var lastWrapTf = '', lastCvTf = '';
   var cur = PL.coverPalette();   // 当前颜色
   var from = cur.map(function (c) { return c.slice(); }), to = from, mixT = 1, mixStart = 0;
   var glow = 0, punch = 0, sparkle = 0, parts = [];
 
   function resize() {
-    dpr = Math.min(2, window.devicePixelRatio || 1);
-    W = cv.width = Math.round(innerWidth * dpr);
-    H = cv.height = Math.round(innerHeight * dpr);
+    // 柔焦渐变背景按 1 倍 CSS 分辨率渲染，由 GPU 硬件合成放大，像素填充量减少 75%（4 倍吞吐）且视觉无损
+    dpr = 1;
+    W = cv.width = Math.max(1, Math.round(innerWidth));
+    H = cv.height = Math.max(1, Math.round(innerHeight));
+    fullShade = g.createLinearGradient(0, H * 0.5, 0, H);
+    fullShade.addColorStop(0, 'rgba(0,0,0,0)');
+    fullShade.addColorStop(1, 'rgba(0,0,0,0.5)');
     monoCleared = false;
     wake();
   }
 
   function init() {
     cv = document.getElementById('bg'); g = cv.getContext('2d');
+    wrapEl = document.getElementById('cover-wrap');
+    offEl = document.getElementById('offline');
     small = document.createElement('canvas'); small.width = 48; small.height = 80; sg = small.getContext('2d');
+    smallShade = sg.createLinearGradient(0, 36, 0, 80);
+    smallShade.addColorStop(0, 'rgba(0,0,0,0)');
+    smallShade.addColorStop(1, 'rgba(0,0,0,0.55)');
     resize(); addEventListener('resize', resize);
     for (var i = 0; i < 60; i++) parts.push(newPart(true));
     document.addEventListener('visibilitychange', wake);
@@ -113,14 +123,18 @@
   PL.on('_track', function () { rhythm.reset(); PL.spectrum.clear(); });
   PL.on('beat', function (b) {
     if (connected && enabled() && !document.hidden && document.body.classList.contains('playing')) {
+      var wasIdle = performance.now() - rhythm.lastPacket > 800;
       rhythm.push(b, performance.now(), beatDelay);
+      if (wasIdle) wake();
     }
   });
 
   function lerp(a, b, t) { return a + (b - a) * t; }
   function setWrap() {
-    var w = document.getElementById('cover-wrap');
-    if (w) w.style.transform = 'scale(' + (1 + punch * .038).toFixed(4) + ')'; // 封面跟着低音“呼吸”
+    var w = wrapEl || (wrapEl = document.getElementById('cover-wrap'));
+    if (!w) return;
+    var tf = punch > 0.0005 ? 'scale(' + (1 + punch * .038).toFixed(4) + ')' : '';
+    if (tf !== lastWrapTf) { w.style.transform = tf; lastWrapTf = tf; }
   }
   function rgba(c, a, k) { k = k || 1; return 'rgba(' + Math.round(c[0] * k) + ',' + Math.round(c[1] * k) + ',' + Math.round(c[2] * k) + ',' + a + ')'; }
   function darkBase(a) {
@@ -129,9 +143,7 @@
     g.globalAlpha = a; g.fillRect(0, 0, W, H); g.globalAlpha = 1;
   }
   function bottomShade() {
-    var sh = g.createLinearGradient(0, H * 0.5, 0, H);
-    sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.5)');
-    g.fillStyle = sh; g.fillRect(0, 0, W, H);
+    g.fillStyle = fullShade; g.fillRect(0, 0, W, H);
   }
 
   // ---------- 光晕：大颗柔焦光斑漂浮，鼓点时膨胀 ----------
@@ -232,12 +244,10 @@
       g.fillRect(px, py, size, size);
     }
     g.globalCompositeOperation = 'source-over';
-    var sh = g.createLinearGradient(0, H * 0.5, 0, H);
-    sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.5)');
-    g.fillStyle = sh; g.fillRect(0, 0, W, H);
+    bottomShade();
   }
 
-  // 2D 和 3D 共用一次节拍计算与排帧。暂停后等换色完成便停帧，靠事件唤醒。
+  // 2D 和 3D 共用一次节拍计算与排帧。暂停后等换色完成便停帧，无频谱信号时自动降频省电。
   var scheduled = false;
   function wake() {
     if (!cv || scheduled || document.hidden) return;
@@ -246,9 +256,11 @@
   }
   PL.on('_theme', updateMotion);
   PL.on('_playing', wake);
+  PL.on('conn', wake);
   function frame(now) {
     scheduled = false;
     if (document.hidden) return;
+    var offlineOpaque = offEl && offEl.classList.contains('show') && !offEl.classList.contains('linked');
     var theme = PL.theme || 'flow', playing = document.body.classList.contains('playing');
     // 换歌颜色 800ms 过渡
     if (mixT < 1) {
@@ -256,7 +268,7 @@
       var e = 1 - Math.pow(1 - mixT, 3);
       cur = from.map(function (c, i) { return c.map(function (v, k) { return Math.round(lerp(v, to[i][k], e)); }); });
     }
-    if (playing && enabled()) {
+    if (playing && enabled() && !offlineOpaque) {
       var st = rhythm.step(now, gains[level]);
       PL.bg.state = st;
       punch = st.punch;
@@ -268,30 +280,33 @@
       PL.bg.state = rhythm.state;
       punch = glow = sparkle = 0;
     }
-    if (theme !== 'mono' && ((playing && enabled()) || mixT < 1)) {
+    if (theme !== 'mono' && !offlineOpaque && ((playing && enabled()) || mixT < 1)) {
+      var hasAudioBeat = now - rhythm.lastPacket <= 800 || punch > 0.01 || glow > 0.01;
+      var delay = playing && enabled() ? (hasAudioBeat ? 33 : 88) : 66;
       scheduled = true;
-      setTimeout(function () { scheduled = false; wake(); }, playing && enabled() ? 33 : 66);
+      setTimeout(function () { scheduled = false; wake(); }, delay);
     }
     var t = now / 1000;
-    var wrap0 = document.getElementById('cover-wrap');
     if (theme === 'mono') {           // 日光：不渲染任何特效，最省电
       if (!monoCleared) { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); monoCleared = true; }
-      if (wrap0) wrap0.style.transform = '';
-      cv.style.transform = '';
+      if (wrapEl && lastWrapTf) { wrapEl.style.transform = ''; lastWrapTf = ''; }
+      if (lastCvTf) { cv.style.transform = ''; lastCvTf = ''; }
       return;
     }
+    if (offlineOpaque && mixT >= 1) return;
     monoCleared = false;
     PL.bg.state.punch = punch; PL.bg.state.glow = glow;
     if (PL.gl && PL.gl.isGl(theme)) { setWrap(); PL.gl.render(now); return; }
     // 背景：慢速漂移 + 随低音包络轻微放大（不旋转、不抖动）
     var sx = Math.sin(t * 0.08) * 6, sy = Math.sin(t * 0.06 + 1) * 5, sz = Math.sin(t * 0.04 + 2) * 0.006;
-    cv.style.transform = 'translate(' + sx.toFixed(1) + 'px,' + sy.toFixed(1) + 'px) scale(' + (1.04 + sz + punch * .009).toFixed(4) + ')';
+    var cvTf = 'translate(' + sx.toFixed(1) + 'px,' + sy.toFixed(1) + 'px) scale(' + (1.04 + sz + punch * .009).toFixed(4) + ')';
+    if (cvTf !== lastCvTf) { cv.style.transform = cvTf; lastCvTf = cvTf; }
     if (theme === 'halo') { drawHalo(t); setWrap(); return; }
     if (theme === 'planet') { drawPlanet(t); setWrap(); return; }
     if (theme === 'tunnel') { drawTunnel(t); setWrap(); return; }
     if (theme === 'galaxy') { drawGalaxy(t); setWrap(); return; }
 
-    // 1) 流动渐变（小画布）
+    // 1) 流动渐变 + 黑胶压暗 + 底部暗角全部在 48x80 离屏小画布一次性合成，避免大画布三重全屏重绘
     sg.fillStyle = 'rgb(' + cur[1].join(',') + ')'; sg.fillRect(0, 0, 48, 80);
     for (var i = 0; i < 3; i++) {
       var cx = [13, 25, 40][i] + Math.sin(t * (.12 + i * .03) + i * 2) * 9;
@@ -303,14 +318,10 @@
       gr.addColorStop(1, 'rgba(' + c.join(',') + ',0)');
       sg.fillStyle = gr; sg.fillRect(0, 0, 48, 80);
     }
+    if (theme === 'vinyl') { sg.fillStyle = 'rgba(0,0,0,0.38)'; sg.fillRect(0, 0, 48, 80); }
+    sg.fillStyle = smallShade; sg.fillRect(0, 0, 48, 80);
     g.imageSmoothingEnabled = true;
     g.drawImage(small, 0, 0, W, H);
-    // 黑胶：整体再压暗，突出唱片
-    if (theme === 'vinyl') { g.fillStyle = 'rgba(0,0,0,0.38)'; g.fillRect(0, 0, W, H); }
-    // 底部压暗，保证控制区和歌词可读
-    var sh = g.createLinearGradient(0, H * 0.45, 0, H);
-    sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.55)');
-    g.fillStyle = sh; g.fillRect(0, 0, W, H);
 
     // 2) 粒子：慢慢上浮，律动时变亮变大（柔和，不闪烁）
     g.globalCompositeOperation = 'lighter';

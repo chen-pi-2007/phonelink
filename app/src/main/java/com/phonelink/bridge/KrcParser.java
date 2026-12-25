@@ -16,7 +16,7 @@ import java.util.zip.Inflater;
 final class KrcParser {
     private static final int[] KEY = {64, 71, 97, 119, 94, 50, 116, 71, 81, 54, 49, 45, 206, 210, 110, 105};
     private static final Pattern LINE = Pattern.compile("^\\[(\\d+),(\\d+)\\](.*)$");
-    private static final Pattern WORD = Pattern.compile("<(\\d+),(\\d+),\\d+>([^<]*)");
+    private static final Pattern WORD = Pattern.compile("<(-?\\d+),(\\d+),-?\\d+>(.*?)(?=<-?\\d+,\\d+,-?\\d+>|$)");
 
     /** 解密 + 解压，得到 KRC 文本 */
     static String decode(byte[] raw) throws Exception {
@@ -51,7 +51,9 @@ final class KrcParser {
             Matcher w = WORD.matcher(m.group(3));
             while (w.find()) {
                 YrcParser.Word wd = new YrcParser.Word();
-                wd.t = l.t + Long.parseLong(w.group(1));
+                long rawT = Math.max(0L, l.t + Long.parseLong(w.group(1)));
+                long prevT = l.words.isEmpty() ? 0L : l.words.get(l.words.size() - 1).t;
+                wd.t = Math.max(prevT, rawT);
                 wd.d = Long.parseLong(w.group(2));
                 wd.w = w.group(3);
                 l.words.add(wd);

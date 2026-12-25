@@ -74,6 +74,30 @@ public class BeatDetectorTest {
         assertFalse(d.feed(0.8, 2100).onset); // 距上次 100ms，冷却中
     }
 
+    @Test public void throttlesContinuousSilenceToKeepaliveAndRecoversImmediately() {
+        BeatDetector d = new BeatDetector();
+        double[] quiet = new double[]{0.002, 0.004, 0, 0, 0, 0, 0, 0};
+        double[] sound = new double[]{0.12, 0.08, 0.03, 0, 0, 0, 0, 0};
+        // 前 6 帧静音完整发出以保证副屏平滑归零
+        for (int i = 0; i < 6; i++) assertTrue(d.shouldEmit(quiet, false, i * 50L));
+        // 随后静音只每 500ms 发一次保活包（由 20fps 降到 2fps）
+        int sent = 0;
+        for (int i = 6; i < 46; i++) {
+            if (d.shouldEmit(quiet, false, i * 50L)) sent++;
+        }
+        assertEquals(4, sent);
+        // 一旦有频段信号或鼓点立即恢复，不延迟
+        assertTrue(d.shouldEmit(sound, false, 2320L));
+        assertTrue(d.shouldEmit(quiet, false, 2370L));
+    }
+
+    @Test public void formatsCompactBeatJsonWithoutObjectWrapper() {
+        StringBuilder sb = new StringBuilder();
+        String json = BeatSource.formatBeatJson(sb, 12345L, 0.756, true,
+                new double[]{0.5, 0.25, 0.125, 0, 0, 0, 0, 0.01});
+        assertEquals("{\"t\":\"beat\",\"at\":12345,\"e\":0.76,\"onset\":true,\"b\":[0.5,0.25,0.125,0.0,0.0,0.0,0.0,0.01]}", json);
+    }
+
     @Test public void silenceGivesZero() {
         BeatDetector d = new BeatDetector();
         BeatDetector.Result r = null;

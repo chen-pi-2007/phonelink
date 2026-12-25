@@ -16,6 +16,8 @@
     var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = s % 60;
     return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (ss < 10 ? '0' : '') + ss;
   }
+  function trackTitle(s) { return (s && (s.title || s.app)) || ''; }
+  function trackArtist(s) { return s ? [s.artist, s.album].filter(Boolean).join(' · ') : ''; }
   function nowPos() { return Math.max(0, Math.min(clock.read(performance.now()), dur || Infinity)); }
   function setPlaying(on) {
     var changed = playing !== on;
@@ -62,6 +64,7 @@
     $('lyr-btn').disabled = !!s.none;
     document.querySelectorAll('.controls button').forEach(function (b) { b.disabled = !!s.none; });
     if (s.none) {
+      cancelSeek();
       clearTimeout(metaTimer);
       document.querySelector('.meta').classList.remove('swap', 'loading');
       if (st || oldArt || !$('cover').classList.contains('loaded')) clearArt();
@@ -81,22 +84,27 @@
     // 预览上一首时页面可能已经就位，播放时钟仍要按主机确认的新歌重置。
     var newTrack = !st || st.pkg !== s.pkg || st.title !== s.title || st.artist !== s.artist || otherVersion;
     if (newTrack || !trackDuration) trackDuration = Math.max(0, s.duration || 0);
-    if (changed && trackKey && !swiping) { remember(snapshot()); forward = []; } // 自然换歌：旧歌记进“上一首”，前进记录作废
+    if (changed && trackKey && !swiping) { remember(snapshot(oldArt)); forward = []; } // 自然换歌：旧歌记进“上一首”，前进记录作废
     trackKey = key; st = s;
     if (newTrack) { resetSync(); PL.emit('_track'); }
 
+    var meta = document.querySelector('.meta');
+    var nextTitle = trackTitle(s), nextArtist = trackArtist(s);
     if (changed) {
       // 标题区：淡出 -> 换字 -> 淡入
-      var meta = document.querySelector('.meta');
       meta.classList.add('swap');
       clearTimeout(metaTimer);
       metaTimer = setTimeout(function () {
-        $('title').textContent = s.title || s.app || '';
-        $('artist').textContent = [s.artist, s.album].filter(Boolean).join(' · ');
+        $('title').textContent = nextTitle;
+        $('artist').textContent = nextArtist;
         meta.classList.remove('swap', 'loading');
       }, 180);
       // 换来源时，两个播放器可能正好有同名歌曲。不能按歌名沿用上一份时间轴。
       lyricSrc = ''; setLines([], s);
+    } else if (!meta.classList.contains('swap')) {
+      meta.classList.remove('loading');
+      if ($('title').textContent !== nextTitle) $('title').textContent = nextTitle;
+      if ($('artist').textContent !== nextArtist) $('artist').textContent = nextArtist;
     }
     if (hostArt) {
       if (changed || newTrack || oldArt !== hostArt || !$('cover-img').classList.contains('show')) setArt(hostArt);
@@ -104,12 +112,13 @@
       clearArt();
     }
 
+    applyOutputRoute(s);
     dur = Math.max(0, s.duration || 0);
     var age = 0;
     if (s.localAt != null && window.PLNative && window.PLNative.elapsedMs) {
       age = Math.max(0, window.PLNative.elapsedMs() - s.localAt);
     }
-    var drift = clock.sync(s, performance.now(), age, newTrack);
+    var drift = clock.sync(s, performance.now(), age, newTrack, !newTrack && !isSingingWord());
     setPlaying(!!s.playing);
     if (drift !== null) diag('drift', drift);
     else lastLive = '';
@@ -271,12 +280,34 @@
   function songKey() { return st ? (st.title || '') + '|' + (st.artist || '') : ''; }
   var autoOffset = 0; // 由播放器实时歌词自动校准出的偏差（本首有效）
   function curOffset() { return offsets[songKey()] || autoOffset; }
-  // 本机所有歌曲的固定显示延迟，与主机传输耗时、曲目时间轴分开。
-  var outputOffset = 0;
-  try { outputOffset = +localStorage.getItem('pl-output-offset') || 0; } catch (e) {}
+  // 本机所有歌曲的声学输出延迟，支持按主手机当前出声通道（蓝牙耳机/有线/扬声器）独立记忆并自动切换。
+  var outputOffset = 0, defaultOutputOffset = 0, outputMap = {}, outKey = 'default', outName = '';
+  try {
+    defaultOutputOffset = +localStorage.getItem('pl-output-offset') || 0;
+    outputMap = JSON.parse(localStorage.getItem('pl-output-map') || '{}') || {};
+    outputOffset = defaultOutputOffset;
+  } catch (e) { outputMap = {}; }
+  function applyOutputRoute(s) {
+    var nextKey = (s && s.outKey) ? String(s.outKey) : 'default';
+    var nextName = (s && s.outName) ? String(s.outName) : '';
+    if (nextKey === outKey && nextName === outName) return;
+    outKey = nextKey; outName = nextName;
+    if (outKey === 'default') outputOffset = defaultOutputOffset;
+    else if (Object.prototype.hasOwnProperty.call(outputMap, outKey)) outputOffset = +outputMap[outKey] || 0;
+    else outputOffset = 0;
+    showOffset();
+  }
   function adjustOutput(delta) {
     outputOffset = delta === 0 ? 0 : Math.max(-1000, Math.min(1000, outputOffset + delta));
-    try { localStorage.setItem('pl-output-offset', String(outputOffset)); } catch (e) {}
+    try {
+      if (outKey === 'default') {
+        defaultOutputOffset = outputOffset;
+        localStorage.setItem('pl-output-offset', String(outputOffset));
+      } else {
+        if (outputOffset) outputMap[outKey] = outputOffset; else delete outputMap[outKey];
+        localStorage.setItem('pl-output-map', JSON.stringify(outputMap));
+      }
+    } catch (e) {}
     showOffset(); refresh();
   }
   var lastLive = '', lyricSrc = '', manual = false;
@@ -305,20 +336,9 @@
       (liveHist.length ? '播放器实时单句' : '暂无歌词');
     var link = st.clockRtt >= 0 ? '蓝牙往返 ' + st.clockRtt + ' ms' : '蓝牙尚未对时';
     el.textContent = (source ? source + ' · ' : '') + mode + ' · ' + link +
+      (outName ? ' · ' + outName : '') +
       '\n进度差 ' + fmtS(diagS.drift) + '\n换句差 ' + fmtS(diagS.sync) +
       (autoOffset ? '\n自动调整 ' + autoOffset + ' ms' : '');
-  }
-  function norm(t) { return String(t || '').replace(/[\s，。,.!?！？、'"“”‘’()（）-]/g, '').toLowerCase(); }
-  /** 两边歌词文字常有细小差异（标点、个别字、多一个语气词）：完全相同，或较长一句包含较短一句，或八成字相同都算同一句 */
-  function sameLine(a, b) {
-    if (!a || !b) return false;
-    if (a === b) return true;
-    var s = a.length < b.length ? a : b, l = a.length < b.length ? b : a;
-    if (s.length >= 4 && l.indexOf(s) >= 0 && s.length / l.length >= 0.6) return true;
-    if (Math.abs(a.length - b.length) > 3 || s.length < 5) return false;
-    var hit = 0;
-    for (var i = 0; i < s.length; i++) if (l.indexOf(s[i]) >= 0) hit++;
-    return hit / l.length >= 0.8;
   }
   function autoSync(line, pos) {
     if (!line || line === lastLive) return;
@@ -326,10 +346,10 @@
     lastLive = line;
     // 刚连上、跳转或恢复播放时可能已唱到半句，只比较后续真正换句的消息。
     if (!previous || !lines.length) return;
-    var target = norm(line); if (!target) return;
+    var target = L.normLine(line); if (!target) return;
     var best = -1, bestDist = Infinity;
     for (var i = 0; i < lines.length; i++) {
-      if (!sameLine(norm(lines[i].text), target)) continue;
+      if (!L.sameLine(L.normLine(lines[i].text), target)) continue;
       var d = Math.abs(lines[i].t - (pos - autoOffset));
       if (d < bestDist) { bestDist = d; best = i; } // 同一句歌词出现多次时取最接近的
     }
@@ -347,6 +367,8 @@
     var o = curOffset() / 1000, el = document.getElementById('off-val');
     if (el) el.textContent = (o > 0 ? '+' : '') + o.toFixed(1) + 's';
     $('output-val').textContent = (outputOffset > 0 ? '+' : '') + outputOffset + 'ms';
+    var lbl = document.getElementById('output-label');
+    if (lbl) lbl.textContent = outName ? '全部歌曲 · ' + outName : '全部歌曲';
   }
   PL.lyricOffset = function (deltaMs) {
     var k = songKey(); if (!k) return;
@@ -358,16 +380,25 @@
     showOffset(); showDiag(); refresh();
   };
 
-  // 仅当前句拆成逐词的行内元素。其它行保持一个文本节点，长歌也无需构造上千个元素。
+  // 仅当前句拆成逐词的行内元素。词尾空格放到渐变跨度外，避免后段时长在不可见空白上空扫。
   var activeWords = null;
+  function isSingingWord() {
+    if (!lines.length || curLine < 0 || dotsAt >= 0 || !activeWords) return false;
+    for (var k = 0; k < activeWords.length; k++) {
+      if (activeWords[k].fill > 0 && activeWords[k].fill < 1000) return true;
+    }
+    return false;
+  }
   function prepareWords(i) {
     var line = lines[i], words = L.timedWords(line);
     if (!words) return;
     var text = lyricEls[i].firstChild, frag = document.createDocumentFragment();
     activeWords = words.map(function (word) {
+      var raw = word.w, trimmed = raw.replace(/\s+$/, ''), tail = raw.slice(trimmed.length);
       var span = document.createElement('span');
-      span.textContent = word.w;
+      span.textContent = trimmed || raw;
       frag.appendChild(span);
+      if (trimmed && tail) frag.appendChild(document.createTextNode(tail));
       return { el: span, word: word, fill: -1 };
     });
     text.textContent = ''; text.appendChild(frag);
@@ -436,28 +467,29 @@
     setLyricOffset(-(stage ? y : Math.max(0, y)), animate);
   }
 
-  // ---------- 间奏三个点（QQ 音乐 / Apple Music 式） ----------
-  // 前奏或两句之间空出 5 秒以上：在下一句的位置显示三个点，随时间一个个亮起，第三个亮满时下一句正好开唱；
-  // 这期间上一句恢复成普通颜色，视线落在三个点上。逐行歌词只知道开始时间，所以只在前奏时出现。
-  var dotsEl = null, dotsAt = -2;
-  function clearGap(inner) { inner.classList.remove('gap'); dotsAt = -2; }
+  // 间奏三个点（QQ 音乐 / Apple Music 式）
+  var dotsEl = null, dotsAt = -2, gapOn = false;
+  function clearGap(inner) { if (gapOn) { inner.classList.remove('gap'); gapOn = false; } dotsAt = -2; }
   function lineEnd(l) {
     var w = l.words;
     return w && w.length && w[w.length - 1] ? w[w.length - 1].t + w[w.length - 1].d : l.t + l.d;
   }
   function updateGap(pos, i) {
-    var inner = $('lyrics-inner'), next = lines[i + 1];
+    var inner = elInner || (elInner = $('lyrics-inner')), next = lines[i + 1];
     var start = i < 0 ? 0 : lineEnd(lines[i]);
     var on = !!next && next.t - start >= 5000 && pos >= start + 300 && pos < next.t;
-    if (!dotsEl) { dotsEl = document.createElement('div'); dotsEl.className = 'ly-dots'; dotsEl.innerHTML = '<i></i><i></i><i></i>'; }
-    inner.classList.toggle('gap', on);
+    if (on !== gapOn) { inner.classList.toggle('gap', on); gapOn = on; }
     if (!on) {
-      var removed = !!dotsEl.parentNode;
-      if (removed) dotsEl.parentNode.removeChild(dotsEl);
-      dotsAt = -2;
-      if (removed && curLine === i) recenter(true);
+      if (dotsEl && dotsEl.parentNode) {
+        dotsEl.parentNode.removeChild(dotsEl);
+        dotsAt = -2;
+        if (curLine === i) recenter(true);
+      } else {
+        dotsAt = -2;
+      }
       return;
     }
+    if (!dotsEl) { dotsEl = document.createElement('div'); dotsEl.className = 'ly-dots'; dotsEl.innerHTML = '<i></i><i></i><i></i>'; }
     if (dotsAt !== i + 1 || dotsEl.parentNode !== inner) {
       inner.insertBefore(dotsEl, lyricEls[i + 1] || null);
       dotsAt = i + 1;
@@ -488,22 +520,58 @@
   };
 
   // ---------------- 进度循环 ----------------
-  // 只在播放且页面可见时排下一帧。暂停、切歌、拖动和新歌词到达时立即刷新。
+  // 热路径缓存 DOM 引用，并在词间停顿/行尾等待时自动按下一事件时刻休眠，消除空转 rAF。
+  var elBarFill = null, elTPos = null, elTDur = null, elInner = null;
   var lastBar = '', lastPos = '', lastDur = '', loopTimer = 0;
+  var seeking = false, seekId = null, seekRatio = 0, skipNextBarClick = false, lastPointerSeek = 0;
+  function paintProgress(pos) {
+    var bf = elBarFill || (elBarFill = $('bar-fill'));
+    var tp = elTPos || (elTPos = $('t-pos'));
+    var td = elTDur || (elTDur = $('t-dur'));
+    var w = dur ? (pos / dur * 100).toFixed(1) + '%' : '0%';
+    if (w !== lastBar) { bf.style.width = w; lastBar = w; }
+    var fp = fmt(pos), fd = dur ? '-' + fmt(dur - pos) : '0:00';
+    if (fp !== lastPos) { tp.textContent = fp; lastPos = fp; }
+    if (fd !== lastDur) { td.textContent = fd; lastDur = fd; }
+  }
+  function cancelSeek() {
+    if (!seeking) return;
+    seeking = false; seekId = null;
+    $('bar').parentNode.classList.remove('seeking');
+  }
+  function nextFrameDelay(pos, showWords) {
+    var rate = Math.max(0.5, clock.rate || 1);
+    var toSec = (1000 - (Math.floor(pos) % 1000)) / rate;
+    if (!showWords) return Math.max(120, Math.min(250, Math.floor(toSec)));
+    if (dotsAt >= 0) return 45;
+    var eff = pos - curOffset() - outputOffset;
+    var nextEvent = Infinity;
+    if (activeWords) {
+      for (var k = 0; k < activeWords.length; k++) {
+        var wd = activeWords[k].word;
+        if (eff >= wd.t - 60 && eff < wd.t + wd.d) return 32; // 正在扫亮某字：保持 30fps
+        if (wd.t > eff && wd.t - eff < nextEvent) nextEvent = wd.t - eff;
+      }
+    }
+    if (lines.length) {
+      var nxt = lines[curLine + 1];
+      if (nxt && nxt.t > eff && nxt.t - eff < nextEvent) nextEvent = nxt.t - eff;
+    } else {
+      return Math.max(100, Math.min(250, Math.floor(toSec)));
+    }
+    var toWord = nextEvent < Infinity ? (nextEvent - 20) / rate : 250;
+    return Math.max(32, Math.min(240, Math.floor(Math.min(toSec, toWord))));
+  }
   function refresh() {
     if (document.hidden) return;
     var pos = nowPos();
-    var w = dur ? (pos / dur * 100).toFixed(1) + '%' : '0%';
-    if (w !== lastBar) { $('bar-fill').style.width = w; lastBar = w; }
-    var fp = fmt(pos), fd = dur ? '-' + fmt(dur - pos) : '0:00';
-    if (fp !== lastPos) { $('t-pos').textContent = fp; lastPos = fp; }
-    if (fd !== lastDur) { $('t-dur').textContent = fd; lastDur = fd; }
+    if (!seeking) paintProgress(pos);
     var showWords = !document.body.classList.contains('cover-mode');
     if (showWords) tickLyrics(pos);
     if (playing && !loopTimer && (!dur || pos < dur)) {
       loopTimer = setTimeout(function () {
         requestAnimationFrame(function () { loopTimer = 0; refresh(); });
-      }, !showWords ? 160 : activeWords ? 32 : 66);
+      }, nextFrameDelay(pos, showWords));
     }
   }
 
@@ -521,13 +589,58 @@
         PL.send({ t: 'cmd', c: c, v: v });
       });
     });
-    // 点进度条跳转
-    $('bar').parentNode.addEventListener('click', function (e) {
-      if (!dur) return;
-      var r = $('bar').getBoundingClientRect(), f = (e.clientX - r.left) / r.width;
-      if (Math.abs(e.clientY - r.top - r.height / 2) > 24) return;
-      if (f < 0 || f > 1) return;
-      seek(dur * f);
+    // 点按或横向拖动进度条跳转（拖动中实时预览目标时间，松手只发一次 seekTo）
+    var prog = $('bar').parentNode;
+    function barRatio(clientX) {
+      var r = $('bar').getBoundingClientRect();
+      return r.width ? (clientX - r.left) / r.width : -1;
+    }
+    function inBarHit(clientX, clientY) {
+      var r = $('bar').getBoundingClientRect();
+      if (!r.width || Math.abs(clientY - r.top - r.height / 2) > 24) return false;
+      var f = (clientX - r.left) / r.width;
+      return f >= 0 && f <= 1;
+    }
+    prog.addEventListener('pointerdown', function (e) {
+      skipNextBarClick = false;
+      if (!dur || (e.button && e.button !== 0) || !inBarHit(e.clientX, e.clientY)) return;
+      seeking = true;
+      seekId = e.pointerId;
+      seekRatio = Math.max(0, Math.min(1, barRatio(e.clientX)));
+      prog.classList.add('seeking');
+      if (prog.setPointerCapture) { try { prog.setPointerCapture(e.pointerId); } catch (err) {} }
+      paintProgress(dur * seekRatio);
+    });
+    prog.addEventListener('pointermove', function (e) {
+      if (!seeking || e.pointerId !== seekId) return;
+      if (!dur) { cancelSeek(); refresh(); return; }
+      seekRatio = Math.max(0, Math.min(1, barRatio(e.clientX)));
+      paintProgress(dur * seekRatio);
+    });
+    prog.addEventListener('pointerup', function (e) {
+      if (!seeking || e.pointerId !== seekId) return;
+      var hadDur = dur;
+      cancelSeek();
+      if (!hadDur) { refresh(); return; }
+      seekRatio = Math.max(0, Math.min(1, barRatio(e.clientX)));
+      skipNextBarClick = true;
+      lastPointerSeek = performance.now();
+      seek(hadDur * seekRatio);
+    });
+    prog.addEventListener('pointercancel', function (e) {
+      if (e.pointerId === seekId) { cancelSeek(); refresh(); }
+    });
+    prog.addEventListener('lostpointercapture', function () {
+      if (seeking) { cancelSeek(); refresh(); }
+    });
+    prog.addEventListener('click', function (e) {
+      if (skipNextBarClick && performance.now() - lastPointerSeek < 450) {
+        skipNextBarClick = false;
+        return;
+      }
+      skipNextBarClick = false;
+      if (!dur || !inBarHit(e.clientX, e.clientY)) return;
+      seek(dur * barRatio(e.clientX));
     });
   }
 
@@ -536,10 +649,11 @@
   // 上一首：刚显示过，封面 / 歌名 / 歌词都留着一份，拖出来就是真的上一首，松手直接到位；
   // 下一首：播放器公开了播放队列就显示真的下一首；QQ 音乐不公开，就显示骨架页，新歌到了淡入。
   var history = [], forward = [], swiping = false, ghostDir = null;
-  function snapshot() {
-    var img = $('cover-img');
-    return { key: trackKey, title: $('title').textContent, artist: $('artist').textContent,
-      art: img.classList.contains('show') ? img.src : '', lines: lines, src: lyricSrc };
+  function snapshot(artOverride) {
+    var img = $('cover-img'), b64 = artOverride !== undefined ? artOverride : hostArt;
+    var artSrc = b64 ? 'data:image/jpeg;base64,' + b64 : (img.classList.contains('show') ? img.src : '');
+    return { key: trackKey, title: st ? trackTitle(st) : $('title').textContent,
+      artist: st ? trackArtist(st) : $('artist').textContent, art: artSrc, lines: lines, src: lyricSrc };
   }
   function remember(snap) {
     if (!snap.key || (history.length && history[history.length - 1].key === snap.key)) return;
@@ -586,6 +700,7 @@
   }
   /** 把一首歌的内容直接放到当前页（info 为空 = 骨架页，等主手机发来新歌） */
   function applyInfo(info) {
+    clearTimeout(metaTimer);
     artRequest++; pendingArt = '';
     var meta = document.querySelector('.meta'), img = $('cover-img');
     meta.classList.remove('swap');
@@ -644,7 +759,9 @@
       if (!tapArt && e.target.closest('button, .chip, .nav-pill, .clock, .progress, .sheet, .offline.show')) return;
       active = true; axis = null; sx = lastX = e.clientX; sy = lastY = e.clientY; st0 = lastT = performance.now(); vx = vy = 0;
       onCover = page === 0 && !!e.target.closest('.now, .lyrics');
-      onLyrics = page === 0 && !!e.target.closest('.lyrics') && lyricEls.length > 0;
+      // 舞台模式和大封面模式下歌词区不滚动长列表，上下划直接切到导航页
+      onLyrics = page === 0 && !document.body.classList.contains('lyric-stage') &&
+        !document.body.classList.contains('cover-mode') && !!e.target.closest('.lyrics') && lyricEls.length > 1;
     });
     document.addEventListener('pointermove', function (e) {
       if (!active) return;
@@ -695,6 +812,7 @@
   PL.on('state', render);
   PL.on('conn', function (m) {
     if (m.up) return;
+    cancelSeek();
     hostArt = ''; pendingArt = ''; artRequest++;
     history = []; forward = [];
     if (!playing) return;
@@ -717,6 +835,7 @@
   });
   document.addEventListener('DOMContentLoaded', function () {
     bindButtons(); bindGestures();
+    $('dots').addEventListener('click', function () { PL.setPage(page === 0 ? 1 : 0); });
     var layout = function () { recenter(false); };
     PL.on('_lyricMode', function (mode) {
       if (mode === 'cover') return;

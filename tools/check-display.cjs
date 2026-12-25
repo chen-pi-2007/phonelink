@@ -143,6 +143,9 @@ async function simulated(browser) {
   await send({ ...state, pos: 1300 });
   assert.deepEqual(await page.locator('.cur .lt span').evaluateAll(nodes => nodes.map(n => n.className)),
     ['sung', 'waiting', 'waiting']);
+  assert.deepEqual(await page.locator('.cur .lt span').evaluateAll(nodes => nodes.map(n => n.textContent)),
+    ['iiii', 'WWW', '风']);
+  assert.equal(await page.textContent('.cur .lt'), 'iiii WWW 风');
   await send({ ...state, pos: 2300 });
   assert.equal(await page.locator('.singing').evaluate(n => n.style.getPropertyValue('--fill')), '50%');
   await page.click('#gear');
@@ -153,6 +156,21 @@ async function simulated(browser) {
   assert.equal(await page.locator('.singing').evaluate(n => n.style.getPropertyValue('--fill')), '40.6%');
   await page.click('#off-val');
   await page.click('#output-val');
+  // 切换蓝牙耳机与手机扬声器时自动按设备分档记忆与恢复微调值
+  await send({ ...state, pos: 2300, outKey: 'bt:vivo TWS', outName: '蓝牙 · vivo TWS' });
+  assert.equal(await page.textContent('#output-label'), '全部歌曲 · 蓝牙 · vivo TWS');
+  await page.click('#output-plus');
+  await page.click('#output-plus');
+  assert.equal(await page.textContent('#output-val'), '+100ms');
+  assert.match(await page.textContent('#set-diag'), /蓝牙 · vivo TWS/);
+  await send({ ...state, pos: 2300, outKey: 'speaker', outName: '手机扬声器' });
+  assert.equal(await page.textContent('#output-label'), '全部歌曲 · 手机扬声器');
+  assert.equal(await page.textContent('#output-val'), '0ms');
+  await send({ ...state, pos: 2300, outKey: 'bt:vivo TWS', outName: '蓝牙 · vivo TWS' });
+  assert.equal(await page.textContent('#output-val'), '+100ms');
+  await page.click('#output-val');
+  await send({ ...state, pos: 2300 });
+  assert.equal(await page.textContent('#output-label'), '全部歌曲');
   await page.click('#set-close');
   assert.equal(await page.locator('.singing').evaluate(n => n.style.getPropertyValue('--fill')), '50%');
   await send({ ...state, pos: 7300 });
@@ -259,6 +277,13 @@ async function simulated(browser) {
     return cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data.some(v => v > 0);
   }));
   await send({ t: 'nav', title: '280米 左转', text: '进入 建设南路', turn: 'left', app: '高德地图', sub: '剩余 5.2 公里' });
+  await page.setViewportSize({ width: 640, height: 360 });
+  await page.waitForTimeout(450);
+  const pillBox = await page.locator('#nav-pill').boundingBox();
+  assert.ok(pillBox.height <= 52 && pillBox.y + pillBox.height <= 58 && pillBox.width <= 390,
+    '横屏导航胶囊应落在顶栏高度内不遮挡主体 ' + JSON.stringify(pillBox));
+  await page.setViewportSize(portrait);
+  await page.waitForTimeout(120);
   await page.click('#nav-pill');
   assert.equal(await page.evaluate(() => PL.getPage()), 1);
   await page.waitForTimeout(500);
@@ -267,6 +292,23 @@ async function simulated(browser) {
   await page.waitForTimeout(300);
   await capture(page, 'navigation-wide');
   await send({ t: 'nav', end: true });
+  await page.setViewportSize(portrait);
+  await page.waitForTimeout(120);
+  // 右侧页码点可直接点按翻到导航页与返回音乐页；舞台歌词模式下在歌词区上划也可直接进导航页
+  await page.evaluate(() => PL.setPage(0));
+  await page.click('#dots');
+  assert.equal(await page.evaluate(() => PL.getPage()), 1, '点按右侧页码点应切换到导航页');
+  await page.click('#dots');
+  assert.equal(await page.evaluate(() => PL.getPage()), 0, '再次点按页码点应回到音乐页');
+  const lyrBox = await page.locator('#lyrics').boundingBox();
+  const gx = lyrBox.x + lyrBox.width / 2, gy = lyrBox.y + lyrBox.height * 0.72;
+  await page.mouse.move(gx, gy);
+  await page.mouse.down();
+  await page.mouse.move(gx, gy - 300, { steps: 8 });
+  await page.mouse.up();
+  assert.equal(await page.evaluate(() => PL.getPage()), 1, '舞台模式下在歌词区上划应直接切换到导航页');
+  await page.click('#dots');
+  assert.equal(await page.evaluate(() => PL.getPage()), 0);
   await send({ ...state, ver: '0.10.25' });
   assert.equal(await page.locator('#conn.needupd').count(), 1);
   await page.click('#conn');
@@ -420,7 +462,24 @@ async function playerLayout(browser) {
     [22500,45000,67500,45000].forEach((ms,i) => assert.ok(Math.abs(jumps[i] - ms) < 400));
     await page.evaluate(s => PL.onMessage(s), state);
   }
-  console.log('横屏歌名行、黑胶封面、歌词亮度与进度条 20 次边缘点按通过');
+  // 横向拖动进度条：拖动期间实时预览时间且不发蓝牙包，滑出热区后松手仅发 1 次 seekTo
+  await page.setViewportSize(portrait);
+  await page.waitForTimeout(160);
+  await page.evaluate(() => { seeks.length = 0; });
+  const barBox = await page.locator('#bar').boundingBox();
+  const barCy = barBox.y + barBox.height / 2;
+  await page.mouse.move(barBox.x + barBox.width * 0.2, barCy);
+  await page.mouse.down();
+  await page.mouse.move(barBox.x + barBox.width * 0.75, barCy - 38, { steps: 6 });
+  assert.equal(await page.evaluate(() => document.querySelector('.progress').classList.contains('seeking')), true);
+  assert.equal(await page.textContent('#t-pos'), '1:07');
+  assert.equal(await page.evaluate(() => seeks.length), 0, '拖动中不发高频蓝牙跳转');
+  await page.mouse.up();
+  assert.equal(await page.evaluate(() => document.querySelector('.progress').classList.contains('seeking')), false);
+  const dragSeeks = await page.evaluate(() => seeks.slice());
+  assert.equal(dragSeeks.length, 1, '拖动松手只发一次 seekTo');
+  assert.ok(Math.abs(dragSeeks[0] - 67500) < 500);
+  console.log('横屏歌名行、黑胶封面、歌词亮度与进度条 20 次边缘点按及拖动快进通过');
   await page.close();
 }
 
@@ -518,6 +577,21 @@ async function mediaTransitions(browser) {
   assert.equal(await page.textContent('#title'), '主手机没有在播放');
   await send({ ...state, art:a });
   await page.waitForTimeout(300);
+  // 180ms 标题淡换窗口内连续换歌再点上一首：不应存下空白快照，且同曲补齐专辑名时应同步刷新
+  await send({ ...state, title: '过渡曲二', artist: '歌手二', album: '', art: b });
+  await page.waitForTimeout(40);
+  await send({ ...state, title: '过渡曲三', artist: '歌手三', album: '专辑三', art: a });
+  await page.waitForTimeout(240);
+  await page.tap('[data-cmd=prev]');
+  await page.waitForTimeout(430);
+  assert.equal(await page.textContent('#title'), '过渡曲二');
+  assert.ok(await artIs(b));
+  await send({ ...state, title: '过渡曲二', artist: '歌手二', album: '', art: b });
+  await send({ ...state, title: '过渡曲二', artist: '歌手二', album: '补齐专辑', hasArt: true });
+  await page.waitForTimeout(220);
+  assert.equal(await page.textContent('#title'), '过渡曲二');
+  assert.equal(await page.textContent('#artist'), '歌手二 · 补齐专辑');
+  assert.ok(await artIs(b));
   await send({ t:'conn', up:false }, { t:'conn', up:true }, state);
   assert.equal(await page.locator('#cover-img.show').count(), 0);
   await page.close();

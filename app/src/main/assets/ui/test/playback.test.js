@@ -41,3 +41,16 @@ test('快进、换曲、倍速变化直接定位，未知进度不把时钟清�
   c.sync({ pos: 22210, playing: true, speed: 2 }, 200, 0, true);
   assert.equal(c.read(200), 22210);
 });
+
+test('前奏或句间停顿期直接无感对齐中小误差，避免拖入下一句演唱中途', () => {
+  const c = new Clock();
+  c.set(1000, 0, 1);
+  // 停顿期 340ms 误差：直接对齐到 2340，不再花 3.4 秒慢速追赶，同时保留误差供诊断统计
+  const err = c.sync({ pos: 2340, playing: true }, 1000, 0, false, true);
+  assert.equal(err, 340);
+  assert.equal(c.read(1000), 2340);
+  assert.equal(c.read(1500), 2840);
+  // 停顿期微小抖动（<80ms）仍保持平滑
+  c.sync({ pos: 2880, playing: true }, 1500, 0, false, true);
+  assert.equal(c.read(1500), 2840);
+});

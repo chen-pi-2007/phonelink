@@ -1,6 +1,6 @@
 /* 导航页 + 插播提示条（停在音乐页时从顶部滑下，灵动岛式展开）。 */
 (function () {
-  var PL = window.PL;
+  var PL = typeof window !== 'undefined' ? window.PL : null;
   var $ = function (id) { return document.getElementById(id); };
   var active = false, pillTimer = null, lastDist = null, endTimer = null;
 
@@ -10,19 +10,32 @@
   function arrowAngle(n) {
     if (n.turn in ROT) return ROT[n.turn];
     if (n.iconId in ROT) return ROT[n.iconId];
-    var t = (n.title || '') + (n.text || '');
-    if (/掉头/.test(t)) return 180;
-    if (/左前/.test(t)) return -45;
-    if (/右前/.test(t)) return 45;
+    var t = (n.title || '') + ' ' + (n.text || '');
+    if (/掉头|调头/.test(t)) return 180;
+    if (/左后/.test(t)) return -135;
+    if (/右后/.test(t)) return 135;
+    if (/左前|靠左/.test(t) && !/左转/.test(t)) return /直行/.test(t) ? 0 : -45;
+    if (/右前|靠右/.test(t) && !/右转/.test(t)) return /直行/.test(t) ? 0 : 45;
+    if (/左转|向左/.test(t)) return -90;
+    if (/右转|向右/.test(t)) return 90;
+    if (/直行/.test(t)) return 0;
     if (/左/.test(t)) return -90;
     if (/右/.test(t)) return 90;
     return 0;
   }
 
-  /** 从 "300米 左转" 这类标题里拆出距离和动作 */
+  /** 从 "300米 左转"、"前方280米后左转" 这类标题里拆出距离和动作 */
   function split(n) {
-    var title = n.title || '', m = title.match(/^\s*([\d.]+\s*(?:米|公里|千米|km|m))\s*(.*)$/i);
-    return m ? { dist: m[1], act: m[2] } : { dist: title, act: '' };
+    var title = (n && n.title) || '';
+    var m = title.match(/^\s*(?:前方|约|行驶|骑行|步行|还有)?\s*([\d.]+\s*(?:米|公里|千米|km|m))(?:后)?\s*(.*)$/i);
+    return m ? { dist: m[1].replace(/\s+/g, ''), act: m[2].replace(/^后(?=[左右直掉调靠进驶])/, '') } : { dist: title, act: '' };
+  }
+
+  var EMPTY_IDLE = '主手机未在导航<br><small>开启高德/百度导航并锁屏或退至后台后自动同步 · 下滑返回音乐</small>';
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { arrowAngle: arrowAngle, split: split };
+    return;
   }
 
   function render(n) {
@@ -37,7 +50,7 @@
       // 停在导航页的话，2 秒后自动回到音乐页
       endTimer = setTimeout(function () {
         if (PL.getPage() === 1 && !active) PL.setPage(0);
-        $('nav-empty').innerHTML = '主手机未在导航<br><small>下滑回到音乐</small>';
+        $('nav-empty').innerHTML = EMPTY_IDLE;
       }, 2000);
       return;
     }

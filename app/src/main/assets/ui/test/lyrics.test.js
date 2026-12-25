@@ -56,3 +56,11 @@ test('单个迟到的车载消息或不一致样本不移动时间轴', () => {
   assert.equal(L.stableOffset([9000, 9100, 9100]), null);
   assert.equal(L.stableOffset([0, -2110, -2000, -2060]), -2060);
 });
+
+test('单词长拖音支持按时长渐进扫亮，叠字句不误匹配其他歌词行', () => {
+  const hold = { text: 'Stay', words: [{ t: 2000, d: 2000, w: 'Stay' }] };
+  assert.equal(L.timedWords(hold).length, 1);
+  assert.equal(L.wordProgress(hold.words[0], 3000), 0.5);
+  assert.equal(L.sameLine(L.normLine('啦啦啦啦啦'), L.normLine('啦今天天气好')), false);
+  assert.equal(L.sameLine(L.normLine('风从耳边吹过！'), L.normLine('风从耳边掠过')), true);
+});

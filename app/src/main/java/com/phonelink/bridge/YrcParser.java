@@ -11,7 +11,7 @@ final class YrcParser {
     static final class Line { long t, d; String text, tr; List<Word> words = new ArrayList<>(); }
 
     private static final Pattern LINE = Pattern.compile("^\\[(\\d+),(\\d+)\\](.*)$");
-    private static final Pattern WORD = Pattern.compile("\\((\\d+),(\\d+),\\d+\\)([^(]*)");
+    private static final Pattern WORD = Pattern.compile("\\((\\d+),(\\d+),-?\\d+\\)(.*?)(?=\\(\\d+,\\d+,-?\\d+\\)|$)");
 
     static List<Line> parse(String yrc) {
         List<Line> out = new ArrayList<>();

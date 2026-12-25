@@ -66,7 +66,8 @@ final class Updater {
         Info best = null;
         for (String u : MANIFESTS) {
             try {
-                String body = new String(get(u, 8000), StandardCharsets.UTF_8);
+                // 已从主节点拿到可用清单时，备用代理用短超时，避免失效镜像拖慢手动检查
+                String body = new String(get(u, best == null ? 8000 : 2500), StandardCharsets.UTF_8);
                 JSONObject o = new JSONObject(body);
                 Info i = new Info();
                 i.versionCode = o.getInt("versionCode");
@@ -115,14 +116,20 @@ final class Updater {
         return true;
     }
 
-    /** 副屏：root 静默覆盖安装，装完自动重新打开副屏界面。 */
-    static void installRoot(Context c, File apk) throws Exception {
-        File tmp = new File("/data/local/tmp/phonelink-update.apk");
-        String cmd = "cp '" + apk.getAbsolutePath() + "' " + tmp
-                + " && chmod 644 " + tmp
-                + " && (pm install -r " + tmp + "; rm -f " + tmp
-                + "; am start -n " + c.getPackageName() + "/.DisplayActivity) >/dev/null 2>&1 &";
-        Runtime.getRuntime().exec(new String[]{"su", "-c", cmd}).waitFor();
+    /** 副屏：优先尝试 root 静默覆盖安装，装完自动重新打开副屏界面；未 root 或授权失败时返回 false 以便回退系统安装。 */
+    static boolean installRoot(Context c, File apk) {
+        try {
+            File tmp = new File("/data/local/tmp/phonelink-update.apk");
+            String safePath = apk.getAbsolutePath().replace("'", "'\\''");
+            String cmd = "cp '" + safePath + "' " + tmp
+                    + " && chmod 644 " + tmp
+                    + " && (pm install -r " + tmp + "; rm -f " + tmp
+                    + "; am start -n " + c.getPackageName() + "/.DisplayActivity) >/dev/null 2>&1 &";
+            Process proc = Runtime.getRuntime().exec(new String[]{"su", "-c", cmd});
+            return proc.waitFor() == 0;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     /**

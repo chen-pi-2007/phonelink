@@ -188,11 +188,13 @@
   $('upd').onclick = function () { N.updateClick(); };
   window.PLS = {
     toast: toast,
+    refresh: render,
     onUpdate: function (title, sub, isNew) { $('open-settings').classList.toggle('new', !!isNew); $('upd-k').textContent = title; $('upd-v').textContent = sub || ''; $('upd-v').className = 'v' + (isNew ? ' new' : ''); },
     back: function () { if (document.body.classList.contains('in-settings')) { document.body.classList.remove('in-settings'); return true; } return false; }
   };
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) render(); });
   render();
-  setInterval(render, 1500);
+  setInterval(function () { if (!document.hidden) render(); }, 1500);
 })();
 </script>
 </body>

@@ -57,6 +57,7 @@ public class BridgeListenerService extends NotificationListenerService {
     static volatile String status = "未启动";
     /** 给主手机首页显示：当前在放什么、连着哪台副屏（不额外耗电，只是记下已有的数据） */
     static volatile String nowTitle = "", nowArtist = "", nowApp = "", nowArt = "", displayName = "";
+    static volatile BridgeListenerService instance;
 
     private HandlerThread worker;
     private Handler h;
@@ -65,6 +66,8 @@ public class BridgeListenerService extends NotificationListenerService {
     private volatile BluetoothSocket socket;
     private volatile OutputStream out;
     private volatile boolean running;
+    private volatile boolean fgStarted;
+    private volatile boolean pushingApk;
     private String lastArtKey;
     private String lastArtB64;
 
@@ -81,17 +84,22 @@ public class BridgeListenerService extends NotificationListenerService {
 
     private MediaController.Callback callbackFor(MediaSession.Token token) {
         return new MediaController.Callback() {
-            @Override public void onMetadataChanged(MediaMetadata m) { if (isCurrent(token)) pushState(); }
+            @Override public void onMetadataChanged(MediaMetadata m) {
+                if (isCurrent(token)) { pushState(); scheduleSettle(); }
+            }
             @Override public void onPlaybackStateChanged(PlaybackState s) {
-                if (s != null && s.getState() == PlaybackState.STATE_PLAYING) {
+                boolean nowPlaying = s != null && s.getState() == PlaybackState.STATE_PLAYING;
+                boolean justStarted = false;
+                if (nowPlaying) {
                     if (!playingSince.containsKey(token)) {
                         playingSince.put(token, SystemClock.elapsedRealtime());
+                        justStarted = true;
                     }
                 } else {
                     playingSince.remove(token);
                 }
-                pickController();
-                if (isCurrent(token)) pushState();
+                if (!pickController() && isCurrent(token)) pushState();
+                if (justStarted && isCurrent(token)) scheduleSettle();
             }
             @Override public void onQueueChanged(List<MediaSession.QueueItem> q) { if (isCurrent(token)) pushState(); }
             @Override public void onSessionDestroyed() { pickController(); }
@@ -118,6 +126,7 @@ public class BridgeListenerService extends NotificationListenerService {
 
     private void init() {
         running = true;
+        instance = this;
         startFg();
         worker = new HandlerThread("bridge");
         worker.start();
@@ -141,8 +150,7 @@ public class BridgeListenerService extends NotificationListenerService {
         connectedTick = new Runnable() {
             @Override public void run() {
                 if (!running || out == null) return;
-                pickController();
-                pushState();
+                if (!pickController()) pushState();
                 h.postDelayed(this, 5000);
             }
         };
@@ -150,22 +158,46 @@ public class BridgeListenerService extends NotificationListenerService {
 
     private NavBridge nav;
     private Runnable connectedTick;
+    // 流媒体切歌或刚恢复播放时解码器启动常滞后 200~500ms，900ms 后快速补采一次进度，避免首句等 5 秒才校准
+    private final Runnable settleTick = new Runnable() {
+        @Override public void run() {
+            if (running && out != null && current != null) pushState();
+        }
+    };
+    private void scheduleSettle() {
+        if (out == null || h == null) return;
+        h.removeCallbacks(settleTick);
+        h.postDelayed(settleTick, 900);
+    }
     private final LyricsFetcher lyrics = new LyricsFetcher();
     private String lyricKey;
     private long lyricDuration;
     private JSONObject lastLyrics;
-    private final BeatSource beat = new BeatSource(o -> { if (out != null) send(o); });
+    private volatile String pendingBeatRaw;
+    private final Runnable flushBeat = new Runnable() {
+        @Override public void run() {
+            String raw = pendingBeatRaw;
+            pendingBeatRaw = null;
+            if (raw != null && out != null) sendLine(raw);
+        }
+    };
+    private final BeatSource beat = new BeatSource(raw -> {
+        if (out == null || h == null) return;
+        boolean needSchedule = (pendingBeatRaw == null);
+        pendingBeatRaw = raw;
+        if (needSchedule) h.post(flushBeat);
+    });
     private boolean displayWantsBeat = true; // 旧版副屏不发开关，默认保留原有行为
 
-    /** 听书类 App 不搜歌词 */
-    private static final java.util.Set<String> BOOK_PKGS = new java.util.HashSet<>(java.util.Arrays.asList(
-            "com.dragon.read", "com.xs.fm", "com.phoenix.read", "com.ximalaya.ting.android",
-            "com.ximalaya.ting.lite", "com.lazyaudio.yayagushi", "bubei.tingshu"));
-    /** 律动白名单：音乐 / 听书 App */
-    private static final java.util.Set<String> BEAT_PKGS = new java.util.HashSet<>(java.util.Arrays.asList(
-            "com.netease.cloudmusic", "com.tencent.qqmusic", "com.kugou.android", "cn.kuwo.player",
-            "com.ximalaya.ting.android", "com.dragon.read", "com.xs.fm", "com.phoenix.read",
-            "com.spotify.music", "com.luna.music", "com.apple.android.music"));
+    /** 听书类 App 不搜歌词（LinkedHashSet 保持固定顺序） */
+    private static final java.util.Set<String> BOOK_PKGS = new java.util.LinkedHashSet<>(java.util.Arrays.asList(
+            "com.dragon.read", "com.ximalaya.ting.android", "com.ximalaya.ting.lite",
+            "com.xs.fm", "com.phoenix.read", "com.lazyaudio.yayagushi", "bubei.tingshu"));
+    /** 律动白名单：音乐 / 听书 App（LinkedHashSet 保持副屏空态启动入口顺序稳定） */
+    private static final java.util.Set<String> BEAT_PKGS = new java.util.LinkedHashSet<>(java.util.Arrays.asList(
+            "com.tencent.qqmusic", "com.netease.cloudmusic", "com.kugou.android", "cn.kuwo.player",
+            "com.dragon.read", "com.ximalaya.ting.android", "com.xs.fm", "com.phoenix.read",
+            "com.luna.music", "com.spotify.music", "com.apple.android.music"));
 
     /** 换歌时搜歌词；旧歌的结果晚到时按 key 丢弃 */
     private void maybeFetchLyrics(String pkg, String title, String artist, long duration) {
@@ -195,8 +227,8 @@ public class BridgeListenerService extends NotificationListenerService {
     // 开启后播放器（如 QQ 音乐）把当前一句歌词塞进标题，把“歌名-歌手”塞进歌手字段。
     // 判定：同一首歌（时长、专辑不变）且进度连续，但标题在变 → 车载歌词模式；此时从歌手字段拆出真歌名。
     private String ltPkg = "", ltAlbum = "", ltTitle = "";
-    private long ltDur = -1, ltPos;
-    private boolean carLyricMode;
+    private long ltDur = -1, ltPos, ltSameTitleSince = -1;
+    private boolean carLyricMode, carConfirmedThisTrack;
     /** 开着“车载蓝牙歌词”的 App（按包名记住，切走再切回来不用重新识别） */
     private final java.util.Set<String> carPkgs = new java.util.HashSet<>();
 
@@ -207,15 +239,29 @@ public class BridgeListenerService extends NotificationListenerService {
         long dur = m.getLong(MediaMetadata.METADATA_KEY_DURATION);
         boolean sameTrack = pkg.equals(ltPkg) && dur > 0 && dur == ltDur && album.equals(ltAlbum);
         String[] split = CarLyrics.splitArtist(artist);
+        boolean autoExited = false;
         if (!sameTrack) {
             // 换歌或从别的 App 切回来：这个 App 之前开着车载歌词，就直接沿用（以前要等唱到下一句才认出来，
             // 暂停时永远认不出，期间拿“当前这句歌词”当歌名去搜，结果只剩一行歌词）
             carLyricMode = carPkgs.contains(pkg) && split != null;
-        } else if (!title.equals(ltTitle) && pos >= ltPos - 3000 && split != null) {
-            carLyricMode = true;
+            carConfirmedThisTrack = false;
+            ltSameTitleSince = pos >= 0 ? pos : -1;
+        } else if (!title.equals(ltTitle)) {
+            ltSameTitleSince = pos >= 0 ? pos : -1;
+            if (pos >= ltPos - 3000 && split != null) {
+                carLyricMode = true;
+                carConfirmedThisTrack = true;
+            }
+        } else if (carLyricMode && !carConfirmedThisTrack && pos >= 0) {
+            // 仅凭历史记忆进入车载模式后，连续播放超过 45 秒标题仍未变过：说明已关闭车载歌词，自动解除
+            if (ltSameTitleSince < 0 || pos < ltSameTitleSince) ltSameTitleSince = pos;
+            else if (pos - ltSameTitleSince >= 45_000L) {
+                carLyricMode = false;
+                autoExited = carPkgs.remove(pkg);
+            }
         }
-        boolean changed = carLyricMode ? carPkgs.add(pkg)
-                : sameTrack && split == null && carPkgs.remove(pkg); // 歌手字段不再是“歌名-歌手”：用户关掉了车载歌词
+        boolean changed = autoExited || (carLyricMode ? carPkgs.add(pkg)
+                : sameTrack && split == null && carPkgs.remove(pkg)); // 歌手字段不再是“歌名-歌手”：用户关掉了车载歌词
         if (changed) Proto.prefs(this).edit().putStringSet("car_pkgs", new java.util.HashSet<>(carPkgs)).apply(); // 更新重启后也记得
         ltPkg = pkg; ltAlbum = album; ltDur = dur; ltTitle = title; ltPos = pos;
         if (carLyricMode && split != null) return new String[]{split[0], split[1], title.equals(split[0]) ? null : title};
@@ -232,12 +278,16 @@ public class BridgeListenerService extends NotificationListenerService {
 
     @Override
     public void onNotificationPosted(android.service.notification.StatusBarNotification sbn) {
-        if (nav != null) nav.onPosted(sbn);
+        if (nav != null && h != null && sbn != null && NavBridge.MAP_PKGS.contains(sbn.getPackageName())) {
+            h.post(() -> nav.onPosted(sbn));
+        }
     }
 
     @Override
     public void onNotificationRemoved(android.service.notification.StatusBarNotification sbn) {
-        if (nav != null) nav.onRemoved(sbn);
+        if (nav != null && h != null && sbn != null && NavBridge.MAP_PKGS.contains(sbn.getPackageName())) {
+            h.post(() -> nav.onRemoved(sbn));
+        }
     }
 
     @Override
@@ -250,8 +300,10 @@ public class BridgeListenerService extends NotificationListenerService {
     @Override
     public void onDestroy() {
         running = false;
+        if (instance == this) instance = null;
         if (nav != null) nav.stop();
         beat.stop();
+        lyrics.close();
         closeSocket();
         if (msm != null) msm.removeOnActiveSessionsChangedListener(sessionsListener);
         for (Map.Entry<MediaSession.Token, MediaController> e : watched.entrySet()) {
@@ -261,7 +313,12 @@ public class BridgeListenerService extends NotificationListenerService {
         super.onDestroy();
     }
 
+    void ensureForeground() {
+        if (running && !fgStarted) startFg();
+    }
+
     private void startFg() {
+        if (fgStarted) return;
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CH, "副屏桥接", NotificationManager.IMPORTANCE_MIN));
         PendingIntent pi = PendingIntent.getActivity(this, 0,
@@ -278,6 +335,7 @@ public class BridgeListenerService extends NotificationListenerService {
             } else {
                 startForeground(1, n);
             }
+            fgStarted = true;
         } catch (Exception e) {
             Log.w(TAG, "startForeground failed", e);
         }
@@ -287,13 +345,13 @@ public class BridgeListenerService extends NotificationListenerService {
 
     private List<MediaController> sessions = new ArrayList<>();
 
-    private void pickController() {
+    private boolean pickController() {
         List<MediaController> list;
         try {
             list = msm.getActiveSessions(new ComponentName(this, BridgeListenerService.class));
         } catch (SecurityException e) {
             status = "缺少通知使用权";
-            return;
+            return false;
         }
         sessions = list;
         // 同步监听集合
@@ -341,10 +399,11 @@ public class BridgeListenerService extends NotificationListenerService {
             for (MediaController c : list) if (c.getSessionToken().equals(current.getSessionToken())) best = c;
         }
         if (best == null && !list.isEmpty()) best = list.get(0);
-        if (best == null ? current == null : (current != null && best.getSessionToken().equals(current.getSessionToken()))) return;
+        if (best == null ? current == null : (current != null && best.getSessionToken().equals(current.getSessionToken()))) return false;
         current = best;
         artSent = false;
         pushState();
+        return true;
     }
 
     /** 没连副屏时只记下歌名（给首页看），不编码封面、不发送，省电 */
@@ -469,19 +528,38 @@ public class BridgeListenerService extends NotificationListenerService {
         }
     }
 
+    /** 4x4 网格像素指纹：避免无专辑名或黑胶中心孔封面的单像素碰撞，同时在车载歌词每句推同图时免重编码。 */
+    static String artKey(String album, String artist, Bitmap bmp) {
+        if (bmp == null) return "";
+        int w = bmp.getWidth(), h = bmp.getHeight();
+        if (w <= 0 || h <= 0) return "";
+        int hash = 1;
+        for (int gy = 0; gy < 4; gy++) {
+            int y = Math.min(h - 1, (gy * 2 + 1) * h / 8);
+            for (int gx = 0; gx < 4; gx++) {
+                int x = Math.min(w - 1, (gx * 2 + 1) * w / 8);
+                hash = 31 * hash + bmp.getPixel(x, y);
+            }
+        }
+        return (album == null ? "" : album) + "|" + (artist == null ? "" : artist)
+                + "|" + w + "x" + h + "|" + Integer.toHexString(hash);
+    }
+
     private void putArt(JSONObject o, MediaMetadata m) throws Exception {
-        String key = str(m, MediaMetadata.METADATA_KEY_ALBUM) + "|" + str(m, MediaMetadata.METADATA_KEY_ARTIST);
         Bitmap bmp = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
         if (bmp == null) bmp = m.getBitmap(MediaMetadata.METADATA_KEY_ART);
         if (bmp == null) bmp = m.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
-        o.put("hasArt", bmp != null);
-        if (bmp == null) { artSent = false; nowArt = ""; return; }
-        key += "|" + bmp.getWidth() + "x" + bmp.getHeight() + "|" + bmp.getPixel(bmp.getWidth() / 2, bmp.getHeight() / 2);
+        String key = artKey(str(m, MediaMetadata.METADATA_KEY_ALBUM), str(m, MediaMetadata.METADATA_KEY_ARTIST), bmp);
+        boolean valid = !key.isEmpty();
+        o.put("hasArt", valid);
+        if (!valid) { artSent = false; nowArt = ""; return; }
         if (!key.equals(lastArtKey)) {
             int size = 320;
-            Bitmap scaled = Bitmap.createScaledBitmap(bmp, size, size * bmp.getHeight() / Math.max(1, bmp.getWidth()), true);
+            int targetH = Math.max(1, size * bmp.getHeight() / Math.max(1, bmp.getWidth()));
+            Bitmap scaled = Bitmap.createScaledBitmap(bmp, size, targetH, true);
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
             scaled.compress(Bitmap.CompressFormat.JPEG, 75, bos);
+            if (scaled != bmp) scaled.recycle();
             lastArtB64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
             lastArtKey = key;
             artSent = false;
@@ -502,11 +580,15 @@ public class BridgeListenerService extends NotificationListenerService {
         try {
             android.graphics.drawable.Drawable d = getPackageManager().getApplicationIcon(pkg);
             Bitmap b = Bitmap.createBitmap(72, 72, Bitmap.Config.ARGB_8888);
-            d.setBounds(0, 0, 72, 72);
-            d.draw(new android.graphics.Canvas(b));
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            b.compress(Bitmap.CompressFormat.PNG, 100, bos);
-            return Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
+            try {
+                d.setBounds(0, 0, 72, 72);
+                d.draw(new android.graphics.Canvas(b));
+                ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                b.compress(Bitmap.CompressFormat.PNG, 100, bos);
+                return Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
+            } finally {
+                b.recycle();
+            }
         } catch (Exception e) {
             return null;
         }
@@ -527,12 +609,23 @@ public class BridgeListenerService extends NotificationListenerService {
         }
     }
 
-    /** 主手机媒体音量（当前格数 / 最大格数），随状态一起发给副屏 */
+    /** 主手机媒体音量与当前出声通道（蓝牙耳机/有线/外放），随状态一起发给副屏 */
     private void putVolume(JSONObject o) {
         try {
             android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
             o.put("vol", am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC));
             o.put("volMax", am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC));
+            android.media.AudioDeviceInfo[] devs = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS);
+            int[] types = new int[devs.length];
+            String[] names = new String[devs.length];
+            for (int i = 0; i < devs.length; i++) {
+                types[i] = devs[i].getType();
+                CharSequence pn = devs[i].getProductName();
+                names[i] = pn == null ? "" : pn.toString();
+            }
+            AudioRoute route = AudioRoute.select(types, names, Build.MODEL);
+            o.put("outKey", route.key);
+            o.put("outName", route.label);
         } catch (Exception ignored) {}
     }
 
@@ -588,8 +681,18 @@ public class BridgeListenerService extends NotificationListenerService {
     }
 
     private void mediaKeyTo(String pkg) {
+        ComponentName receiver = null;
+        try {
+            java.util.List<android.content.pm.ResolveInfo> rs = getPackageManager().queryBroadcastReceivers(
+                    new Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg), 0);
+            if (rs != null && !rs.isEmpty() && rs.get(0).activityInfo != null) {
+                receiver = new ComponentName(pkg, rs.get(0).activityInfo.name);
+            }
+        } catch (Exception ignored) {}
         for (int action : new int[]{android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP}) {
-            Intent i = new Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg);
+            Intent i = new Intent(Intent.ACTION_MEDIA_BUTTON);
+            if (receiver != null) i.setComponent(receiver); else i.setPackage(pkg);
+            i.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES | Intent.FLAG_RECEIVER_FOREGROUND);
             i.putExtra(Intent.EXTRA_KEY_EVENT, new android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_MEDIA_PLAY));
             sendBroadcast(i);
         }
@@ -602,9 +705,13 @@ public class BridgeListenerService extends NotificationListenerService {
         checkStarted(null);
     }
 
-    /** 6 秒后看有没有播起来，告诉副屏结果 */
+    private Runnable launchCheck;
+
+    /** 6 秒后看有没有播起来，告诉副屏结果（防重复点击产生两次回调） */
     private void checkStarted(String pkg) {
-        h.postDelayed(() -> {
+        if (launchCheck != null) h.removeCallbacks(launchCheck);
+        launchCheck = () -> {
+            launchCheck = null;
             boolean ok = false;
             try {
                 for (MediaController mc : msm.getActiveSessions(new ComponentName(this, BridgeListenerService.class))) {
@@ -613,9 +720,9 @@ public class BridgeListenerService extends NotificationListenerService {
                 }
             } catch (Exception ignored) {}
             try { send(new JSONObject().put("t", "launchResult").put("ok", ok).put("app", pkg == null ? "" : appLabel(pkg))); } catch (Exception ignored) {}
-            pickController();
-            pushState();
-        }, 6000);
+            if (!pickController()) pushState();
+        };
+        h.postDelayed(launchCheck, 6000);
     }
 
     // ---------- 歌单：通过播放器的媒体浏览服务（车机 / 手表用的接口）浏览“我的歌单”等，点了直接播 ----------
@@ -719,8 +826,7 @@ public class BridgeListenerService extends NotificationListenerService {
         if ("pin".equals(o.optString("c"))) {
             String p = o.optString("p");
             pinnedPkg = p.isEmpty() ? null : p;
-            pickController();
-            pushState();
+            if (!pickController()) pushState();
             return;
         }
         MediaController c = current;
@@ -763,63 +869,90 @@ public class BridgeListenerService extends NotificationListenerService {
         while (running) {
             if (ad == null) { status = "本机没有蓝牙"; return; }
             try {
-                if (!ad.isEnabled()) { status = "蓝牙未开启"; server = null; sleep(30_000); continue; }
-                if (server == null) server = ad.listenUsingRfcommWithServiceRecord(Proto.SDP_NAME, Proto.UUID_SPP);
-                status = "待机中，等待副屏连接（不耗电）";
-                BluetoothSocket s = server.accept();
-                closeSocket();
-                socket = s;
-                out = s.getOutputStream();
-                displayName = s.getRemoteDevice().getName();
-                status = "已连接 " + displayName;
-                artSent = false;
-                h.post(() -> {
-                    displayWantsBeat = true;
-                    iconSent.clear(); // 和 pushState 在同一个线程里改，避免遍历时被清空
-                    pickController(); pushState();
-                    if (nav != null) nav.resend();
-                    if (lastLyrics != null) send(lastLyrics);
-                    h.removeCallbacks(connectedTick);
-                    h.postDelayed(connectedTick, 5000);
-                });
-                BufferedReader r = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
-                String line;
-                while (running && (line = r.readLine()) != null) {
-                    try {
-                        long receivedAt = SystemClock.elapsedRealtime();
-                        JSONObject cmd = new JSONObject(line);
-                        if ("cmd".equals(cmd.optString("t"))) h.post(() -> handleCommand(cmd));
-                        else if ("clock".equals(cmd.optString("t"))) {
-                            JSONObject reply = new JSONObject().put("t", "clock")
-                                    .put("echo", cmd.optLong("echo", -1)).put("rx", receivedAt);
-                            synchronized (this) {
-                                send(reply.put("tx", SystemClock.elapsedRealtime()));
-                            }
-                        }
-                        else if ("hello".equals(cmd.optString("t"))) {
-                            int dv = cmd.optInt("ver");
-                            if (dv < Updater.myVersion(this)) new Thread(this::pushApkToDisplay, "apk-push").start();
-                            else if (dv > Updater.myVersion(this)) h.post(() -> scheduleUpdateCheck(0)); // 副屏更新：主手机立即查新版并通知
-                        }
-                    } catch (Exception ignored) {}
+                if (!ad.isEnabled()) {
+                    try { if (server != null) server.close(); } catch (Exception ignored) {}
+                    server = null;
+                    closeSocket();
+                    status = "蓝牙未开启";
+                    sleep(10_000);
+                    continue;
                 }
+                if (server == null) server = ad.listenUsingRfcommWithServiceRecord(Proto.SDP_NAME, Proto.UUID_SPP);
+                if (socket == null) status = "待机中，等待副屏连接（不耗电）";
+                // accept 独立运行：半开断流时副屏发来的新连接可立即被接收并替换旧连接，正常断连也不销毁监听套接字
+                BluetoothSocket s = server.accept();
+                BluetoothSocket prev;
+                synchronized (this) {
+                    prev = socket;
+                    socket = s;
+                    out = s.getOutputStream();
+                    displayName = s.getRemoteDevice().getName();
+                    status = "已连接 " + displayName;
+                }
+                if (prev != null && prev != s) {
+                    try { prev.close(); } catch (Exception ignored) {}
+                }
+                new Thread(() -> handleClient(s), "bt-conn").start();
             } catch (SecurityException e) {
                 status = "缺少蓝牙权限，请在 App 里授权";
-                sleep(10_000);
+                sleep(5_000);
             } catch (Exception e) {
-                // 连接断开或监听失效：重建监听
                 try { if (server != null) server.close(); } catch (Exception ignored) {}
                 server = null;
                 sleep(1000);
             }
-            closeSocket();
         }
         try { if (server != null) server.close(); } catch (Exception ignored) {}
+        closeSocket();
+    }
+
+    private void handleClient(BluetoothSocket s) {
+        try {
+            h.post(() -> {
+                if (socket != s) return;
+                artSent = false;
+                displayWantsBeat = true;
+                iconSent.clear(); // 和 pushState 在同一个线程里改，避免遍历时被清空
+                if (!pickController()) pushState();
+                if (nav != null) nav.resend();
+                if (lastLyrics != null) send(lastLyrics);
+                h.removeCallbacks(connectedTick);
+                h.postDelayed(connectedTick, 5000);
+            });
+            BufferedReader r = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
+            String line;
+            while (running && socket == s && (line = r.readLine()) != null) {
+                try {
+                    long receivedAt = SystemClock.elapsedRealtime();
+                    JSONObject cmd = new JSONObject(line);
+                    if ("cmd".equals(cmd.optString("t"))) h.post(() -> handleCommand(cmd));
+                    else if ("clock".equals(cmd.optString("t"))) {
+                        JSONObject reply = new JSONObject().put("t", "clock")
+                                .put("echo", cmd.optLong("echo", -1)).put("rx", receivedAt);
+                        synchronized (this) {
+                            send(reply.put("tx", SystemClock.elapsedRealtime()));
+                        }
+                    } else if ("hello".equals(cmd.optString("t"))) {
+                        int dv = cmd.optInt("ver");
+                        if (dv < Updater.myVersion(this)) {
+                            new Thread(() -> pushApkToDisplay(s), "apk-push").start();
+                        } else if (dv > Updater.myVersion(this)) {
+                            h.post(() -> scheduleUpdateCheck(0)); // 副屏更新：主手机立即查新版并通知
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+        } catch (Exception ignored) {
+        } finally {
+            closeClient(s);
+        }
     }
 
 
-    /** 副屏版本比主手机旧：把主手机自己装着的 APK 通过蓝牙发过去，副屏 root 静默安装。 */
-    private void pushApkToDisplay() {
+    /** 副屏版本比主手机旧：把主手机自己装着的 APK 通过蓝牙发过去，防并发重入并留出实时控制间隙。 */
+    private void pushApkToDisplay(BluetoothSocket target) {
+        if (pushingApk) return;
+        pushingApk = true;
         try {
             java.io.File apk = new java.io.File(getPackageCodePath());
             byte[] data = java.nio.file.Files.readAllBytes(apk.toPath());
@@ -830,18 +963,23 @@ public class BridgeListenerService extends NotificationListenerService {
             head.put("ver", Updater.myVersion(this));
             send(head);
             int chunk = 12 * 1024;
-            for (int i = 0; i < data.length && out != null; i += chunk) {
+            for (int i = 0; i < data.length && running && socket == target && out != null; i += chunk) {
                 byte[] part = java.util.Arrays.copyOfRange(data, i, Math.min(data.length, i + chunk));
                 JSONObject c = new JSONObject();
                 c.put("t", "chunk");
                 c.put("d", Base64.encodeToString(part, Base64.NO_WRAP));
                 send(c);
+                sleep(15);
             }
-            JSONObject end = new JSONObject();
-            end.put("t", "apkEnd");
-            send(end);
+            if (running && socket == target && out != null) {
+                JSONObject end = new JSONObject();
+                end.put("t", "apkEnd");
+                send(end);
+            }
         } catch (Exception e) {
             Log.w(TAG, "pushApk", e);
+        } finally {
+            pushingApk = false;
         }
     }
 
@@ -882,25 +1020,44 @@ public class BridgeListenerService extends NotificationListenerService {
     }
 
     private synchronized void send(JSONObject o) {
+        if (out == null) return;
+        sendLine(o.toString());
+    }
+
+    private synchronized void sendLine(String json) {
+        BluetoothSocket cur = socket;
         OutputStream os = out;
         if (os == null) return;
         try {
-            os.write((o.toString() + "\n").getBytes(StandardCharsets.UTF_8));
+            os.write((json + "\n").getBytes(StandardCharsets.UTF_8));
             os.flush();
         } catch (Exception e) {
-            closeSocket();
+            closeClient(cur);
         }
     }
 
     private void closeSocket() {
-        out = null;
-        displayName = "";
-        nowArt = "";
-        beat.stop(); // 断开即停律动
-        h.post(this::closeBrowser); // 歌单浏览连接也断掉，不在后台挂着
-        BluetoothSocket s = socket;
-        socket = null;
-        if (s != null) try { s.close(); } catch (Exception ignored) {}
+        closeClient(socket);
+    }
+
+    private void closeClient(BluetoothSocket target) {
+        if (target == null) return;
+        boolean wasActive;
+        synchronized (this) {
+            wasActive = (socket == target);
+            if (wasActive) {
+                out = null;
+                socket = null;
+                displayName = "";
+                nowArt = "";
+            }
+        }
+        if (wasActive) {
+            if (running) status = "待机中，等待副屏连接（不耗电）";
+            beat.stop(); // 断开即停律动
+            if (h != null) h.post(this::closeBrowser); // 歌单浏览连接也断掉，不在后台挂着
+        }
+        try { target.close(); } catch (Exception ignored) {}
     }
 
     private static void sleep(long ms) {

@@ -39,13 +39,19 @@ public class CaptureService extends Service {
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("capture", "律动捕获", NotificationManager.IMPORTANCE_MIN));
         Notification n = new Notification.Builder(this, "capture")
-                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setSmallIcon(R.drawable.ic_link)
                 .setContentTitle("音频测试正在读取播放电平")
                 .build();
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(3, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
-        } else {
-            startForeground(3, n);
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(3, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+            } else {
+                startForeground(3, n);
+            }
+        } catch (Throwable e) {
+            // Android 14+ 在缺少有效录屏授权令牌时启动 mediaProjection 前台服务会抛 SecurityException
+            endCapture("无法启动捕获服务 · " + e.getClass().getSimpleName());
+            return START_NOT_STICKY;
         }
         if (intent == null || Build.VERSION.SDK_INT < 29) {
             endCapture(intent == null ? "已停止" : "系统版本过低（需安卓 10+）");

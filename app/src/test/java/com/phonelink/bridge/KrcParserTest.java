@@ -46,6 +46,19 @@ public class KrcParserTest {
         assertEquals(287, l.words.get(3).d);
     }
 
+    @Test public void handlesNegativeOffsetsAndAngleBracketsMonotonically() {
+        List<YrcParser.Line> ls = KrcParser.parse(
+                "[500,1200]<-20,300,0>抢<280,400,-1>拍 <275,500,0><3", null);
+        assertEquals(1, ls.size());
+        YrcParser.Line l = ls.get(0);
+        assertEquals("抢拍 <3", l.text);
+        assertEquals(3, l.words.size());
+        assertEquals(480, l.words.get(0).t);
+        assertEquals(780, l.words.get(1).t);
+        assertEquals(780, l.words.get(2).t); // 微小回退起始偏移钳制到前一词起点，保持单调不降级
+        assertEquals("<3", l.words.get(2).w);
+    }
+
     @Test public void creditLines() {
         List<YrcParser.Line> ls = KrcParser.parse(
                 "[0,3217]<0,2427,0>我是如此相信 <2427,40,0>- <2467,24,0>周杰伦\n[3217,134]<0,27,0>词：<27,39,0>方文山\n[37873,2555]<0,225,0>鸟群", null);

@@ -23,7 +23,7 @@ public class InstallResultReceiver extends BroadcastReceiver {
         PendingIntent pi = PendingIntent.getActivity(c, 3, confirm,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         nm.notify(2, new Notification.Builder(c, "update")
-                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setSmallIcon(R.drawable.ic_link)
                 .setContentTitle("手机副屏新版已下载")
                 .setContentText("点击完成更新（之后的更新会自动安装）")
                 .setContentIntent(pi)

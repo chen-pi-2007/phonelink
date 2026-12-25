@@ -48,10 +48,19 @@ public class SourceActivity extends Activity {
         web.onResume();
         // 开关开着但服务没跑（更新后常见）：自动“关掉再打开”
         if (listenerEnabled() && "未启动".equals(BridgeListenerService.status)) UpdatedReceiver.rebindListener(this);
+        web.evaluateJavascript("window.PLS&&PLS.refresh&&PLS.refresh()", null);
         long lastCheck = Proto.prefs(this).getLong("last_update_check", 0);
         if (System.currentTimeMillis() - lastCheck > 6 * 3600_000L || getIntent().getBooleanExtra("update", false)) {
             checkUpdate(false);
         }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int rc, String[] p, int[] r) {
+        super.onRequestPermissionsResult(rc, p, r);
+        BridgeListenerService svc = BridgeListenerService.instance;
+        if (svc != null) svc.ensureForeground();
+        web.evaluateJavascript("window.PLS&&PLS.refresh&&PLS.refresh()", null);
     }
 
     /** 返回键：先关掉设置页，再退出 */

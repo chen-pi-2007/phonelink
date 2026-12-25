@@ -222,6 +222,90 @@ public class InterfaceTest {
         }
     }
 
+    @Test public void initialStateRecalibratesImmediatelyOnceClockSyncs() throws Exception {
+        DisplaySnapshot session = new DisplaySnapshot();
+        LinkTiming timing = new LinkTiming();
+        assertTrue(timing.shouldProbe(1350));
+        // 首包带封面在副屏 1350ms 收到（主机 105000ms 采样，传输花了约 330ms），此时尚未完成对时
+        JSONObject first = new JSONObject()
+                .put("t", "state").put("hasArt", true).put("art", "COVER_A")
+                .put("pos", 5000).put("posAt", 105000)
+                .put("localAt", timing.localTime(105000, 1350))
+                .put("clockRtt", timing.roundTrip(1350));
+        session.accept(first, 1350);
+        assertEquals(-1, first.getInt("clockRtt"));
+        assertNull("未对时前不应生成回补", session.recalibrate(timing, 1360));
+
+        // 40ms 后收到 clock 回包：主机比副屏早开机 103980ms，往返 36ms
+        timing.observe(1352, 105350, 105354, 1392);
+        String patchRaw = session.recalibrate(timing, 1392);
+        assertNotNull("首次对时成功后应立即产出轻量进度回补", patchRaw);
+        JSONObject patch = new JSONObject(patchRaw);
+        assertFalse("回补包不应重复携带大体积封面", patch.has("art"));
+        assertTrue(patch.getBoolean("hasArt"));
+        assertEquals(36, patch.getInt("clockRtt"));
+        assertEquals(1020, patch.getLong("localAt"));
+        assertNull("已对时的状态不应重复推送回补", session.recalibrate(timing, 1450));
+
+        // 若 WebView 稍晚加载完成，replay 应同时包含封面与校准后的时间戳
+        JSONObject replayed = new JSONObject(session.replay());
+        assertEquals("COVER_A", replayed.getString("art"));
+        assertEquals(36, replayed.getInt("clockRtt"));
+        assertEquals(1020, replayed.getLong("localAt"));
+    }
+
+    @Test public void multiPointCoverKeyAvoidsCenterPixelCollisionButMatchesClones() {
+        Bitmap vinylA = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);
+        vinylA.eraseColor(Color.rgb(180, 70, 50));
+        vinylA.setPixel(32, 32, Color.BLACK);
+
+        Bitmap vinylB = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);
+        vinylB.eraseColor(Color.rgb(40, 90, 170));
+        vinylB.setPixel(32, 32, Color.BLACK);
+
+        Bitmap cloneA = vinylA.copy(Bitmap.Config.ARGB_8888, false);
+        assertEquals("两个中心同为黑点的不同单曲封面不能碰撞",
+                false, BridgeListenerService.artKey("", "歌手", vinylA)
+                        .equals(BridgeListenerService.artKey("", "歌手", vinylB)));
+        assertEquals("车载歌词重复传入相同内容的新位图不应重编码",
+                BridgeListenerService.artKey("", "歌手", vinylA),
+                BridgeListenerService.artKey("", "歌手", cloneA));
+    }
+
+    @Test public void webReadyDisplaySkipsRedundantFallbackBitmapDecoding() throws Exception {
+        var controller = Robolectric.buildActivity(DisplayActivity.class).create();
+        DisplayActivity a = controller.get();
+        try {
+            Bitmap tiny = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888);
+            tiny.eraseColor(Color.WHITE);
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            tiny.compress(Bitmap.CompressFormat.PNG, 100, bos);
+            String b64 = android.util.Base64.encodeToString(bos.toByteArray(), android.util.Base64.NO_WRAP);
+
+            ReflectionHelpers.setField(a, "webReady", true);
+            android.widget.ImageView artView = ReflectionHelpers.getField(a, "artView");
+            android.widget.ImageView navIcon = ReflectionHelpers.getField(a, "navIcon");
+            artView.setImageDrawable(null);
+            navIcon.setImageDrawable(null);
+
+            JSONObject st = new JSONObject().put("t", "state").put("title", "夜骑")
+                    .put("playing", true).put("duration", 60000).put("pos", 1200)
+                    .put("hasArt", true).put("art", b64);
+            ReflectionHelpers.callInstanceMethod(a, "render",
+                    ReflectionHelpers.ClassParameter.from(JSONObject.class, st));
+            assertTrue("常亮策略所需的 playing 标记仍应同步更新",
+                    (Boolean) ReflectionHelpers.getField(a, "playing"));
+            assertNull("WebView 就绪后隐藏的原生后备层不应重复解码封面位图", artView.getDrawable());
+
+            JSONObject nav = new JSONObject().put("t", "nav").put("title", "200米 左转").put("icon", b64);
+            ReflectionHelpers.callInstanceMethod(a, "renderNav",
+                    ReflectionHelpers.ClassParameter.from(JSONObject.class, nav));
+            assertNull("WebView 就绪后隐藏的原生导航栏不应重复解码箭头位图", navIcon.getDrawable());
+        } finally {
+            controller.destroy();
+        }
+    }
+
     @Test public void failedCaptureReadExitsInsteadOfRetryingForever() throws Exception {
         CaptureService service = Robolectric.buildService(CaptureService.class).create().get();
         AtomicInteger calls = new AtomicInteger();

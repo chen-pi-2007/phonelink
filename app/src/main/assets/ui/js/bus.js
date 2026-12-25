@@ -37,32 +37,49 @@
     renderAlarm();
   });
 
-  /** 闹钟：1 小时以外显示时间；1 小时以内显示倒计时并高亮；最后 5 分钟闪动 */
-  var nextAlarm = 0;
+  /** 闹钟：1 小时以外显示时间；1 小时以内显示倒计时并高亮；最后 5 分钟每秒切换一次高亮（仅在有闹钟时按需启停定时器，平时零唤醒） */
+  var nextAlarm = 0, alarmTimer = 0, urgentTimer = 0;
   // 线条闹钟图标（不用 emoji），颜色跟随文字
   var BELL = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">' +
     '<circle cx="12" cy="13" r="7"/><path d="M12 9.5V13l2.5 1.5M5 4 2.5 6.5M19 4l2.5 2.5"/></svg>';
+  function syncAlarmTimers(hasAlarm, isUrgent) {
+    if (hasAlarm && !alarmTimer) alarmTimer = setInterval(renderAlarm, 15000);
+    else if (!hasAlarm && alarmTimer) { clearInterval(alarmTimer); alarmTimer = 0; }
+    if (isUrgent && !urgentTimer) {
+      urgentTimer = setInterval(function () {
+        var el = document.getElementById('alarm');
+        if (el && el.classList.contains('urgent')) el.classList.toggle('blink');
+        else syncAlarmTimers(nextAlarm > Date.now(), false);
+      }, 1000);
+    } else if (!isUrgent && urgentTimer) {
+      clearInterval(urgentTimer); urgentTimer = 0;
+      var el0 = document.getElementById('alarm');
+      if (el0) el0.classList.remove('blink');
+    }
+  }
   function renderAlarm() {
     var el = document.getElementById('alarm'), now = Date.now();
-    if (!nextAlarm || nextAlarm <= now) { el.classList.add('hidden'); return; }
+    if (!nextAlarm || nextAlarm <= now) {
+      el.classList.add('hidden');
+      el.classList.remove('soon', 'urgent', 'blink');
+      syncAlarmTimers(false, false);
+      return;
+    }
     var left = nextAlarm - now, mins = Math.ceil(left / 60000), a = new Date(nextAlarm);
+    var urgent = false;
     if (left <= 60 * 60000) {
+      urgent = left <= 5 * 60000;
       el.innerHTML = BELL + (mins <= 1 ? '马上响铃' : '还有 ' + mins + ' 分钟');
       el.classList.add('soon');
-      el.classList.toggle('urgent', left <= 5 * 60000);
+      el.classList.toggle('urgent', urgent);
     } else {
       var tomorrow = a.toDateString() !== new Date().toDateString();
       el.innerHTML = BELL + (tomorrow ? '明 ' : '') + pad(a.getHours()) + ':' + pad(a.getMinutes());
       el.classList.remove('soon', 'urgent');
     }
     el.classList.remove('hidden');
+    syncAlarmTimers(true, urgent);
   }
-  setInterval(renderAlarm, 15000);
-  // 最后 5 分钟：每秒切一次高亮（代替逐帧动画，省电）
-  setInterval(function () {
-    var el = document.getElementById('alarm');
-    if (el.classList.contains('urgent')) el.classList.toggle('blink'); else el.classList.remove('blink');
-  }, 1000);
 
   /** 连接状态：遮罩淡入淡出 */
   var wasUp = false, hideOffline, clearLinked;
@@ -77,6 +94,7 @@
     } else if (!m.up) {
       clearTimeout(hideOffline); clearTimeout(clearLinked);
       updAsked = false;
+      nextAlarm = 0; renderAlarm();
       document.getElementById('conn').classList.remove('needupd');
       document.getElementById('set-hostver').textContent = '未连接';
       document.getElementById('set-hostupd').classList.add('hidden');
