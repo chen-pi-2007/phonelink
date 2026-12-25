@@ -1,13 +1,13 @@
 {
-  "versionCode": 51,
-  "versionName": "0.11.4",
-  "notes": "增强星河/流光/黑胶/隧道及3D主题的底鼓瞬态打击感并拉开三档梯度，开放本地音乐播放器律动；修复无播放器或蓝牙绝对音量下副屏调音量回退，统一网易云/QQ/酷狗词曲署名过滤，将连接升级提示调整为与绿点同尺寸同位置的黄色小上箭头。",
-  "sha256": "6d2e2fc4ab5839862d93ae17de2c3305c67c2c3bdff629e8bf66182d0f185ad6",
-  "size": 315902,
+  "versionCode": 52,
+  "versionName": "0.11.5",
+  "notes": "彻底去除音频驱动的整屏缩放抽搐并收紧真鼓点门限，改为平滑巡航与重鼓柔和推进；重做高密度清晰3D封面星尘（取消镜头放大，改为同心深度波纹）；修复主手机后台自动检查阻塞副屏手动更新并回传更新进度。",
+  "sha256": "4c6baa27eedddc7d56060207e852308131989dbfe98e44da41c2bc240be9fac3",
+  "size": 316754,
   "apk": [
-    "https://gitee.com/Chenpi167/phonelink/raw/7a18a44e8f2756776f3b05ebbc483a7189b8978f/dist/PhoneLink-v0.11.4.apk",
-    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/7a18a44e8f2756776f3b05ebbc483a7189b8978f/dist/PhoneLink-v0.11.4.apk",
-    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.11.4/PhoneLink-v0.11.4.apk",
-    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.11.4/PhoneLink-v0.11.4.apk"
+    "https://gitee.com/Chenpi167/phonelink/raw/92b5387766cb68bee0c05ccef43f731a57a13039/dist/PhoneLink-v0.11.5.apk",
+    "https://raw.githubusercontent.com/chen-pi-2007/phonelink/92b5387766cb68bee0c05ccef43f731a57a13039/dist/PhoneLink-v0.11.5.apk",
+    "https://github.com/chen-pi-2007/phonelink/releases/download/v0.11.5/PhoneLink-v0.11.5.apk",
+    "https://ghfast.top/https://github.com/chen-pi-2007/phonelink/releases/download/v0.11.5/PhoneLink-v0.11.5.apk"
   ]
 }
